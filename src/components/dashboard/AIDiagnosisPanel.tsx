@@ -6,9 +6,12 @@ import type { AIDiagnosis, ScoredHealthPayload } from '@/types/health'
 interface DiagProps {
   diagnosis: AIDiagnosis | null
   isLoading: boolean
+  /** Set when the diagnosis request failed; the scores are still valid. */
+  error?: string | null
+  onRetry?: () => void
 }
 
-export function AIDiagnosisPanel({ diagnosis, isLoading }: DiagProps) {
+export function AIDiagnosisPanel({ diagnosis, isLoading, error, onRetry }: DiagProps) {
   return (
     <div style={{ background: 'var(--bg-card)', border: '0.5px solid var(--border)', borderRadius: '16px', padding: '20px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
@@ -16,7 +19,18 @@ export function AIDiagnosisPanel({ diagnosis, isLoading }: DiagProps) {
         <span style={{ fontSize: '10px', padding: '1px 6px', borderRadius: '4px', background: 'var(--accent-bg)', color: 'var(--accent-text)', fontWeight: 500 }}>Claude</span>
       </div>
 
-      {isLoading ? (
+      {error && !diagnosis ? (
+        <div>
+          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.5', marginBottom: '6px' }}>
+            The AI diagnosis is pending: it could not be generated ({error}). The scores and issues above do not depend on it.
+          </p>
+          {onRetry && (
+            <button onClick={onRetry} style={{ fontSize: '12px', padding: '5px 10px', borderRadius: '8px', border: '0.5px solid var(--border)', background: 'transparent', cursor: 'pointer', color: 'var(--text-secondary)' }}>
+              Retry diagnosis
+            </button>
+          )}
+        </div>
+      ) : isLoading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {[80, 100, 65].map((w, i) => (
             <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
@@ -88,12 +102,14 @@ export function OrgSnapshot({ scored }: SnapProps) {
     { label: 'Custom entities', value: shown(raw.schema.customEntities), warn: false },
     { label: 'Unused entities', value: shown(raw.schema.unusedEntities), warn: true },
     { label: 'Deprecated objects', value: shown(raw.schema.deprecatedObjects), warn: true },
+    { label: 'Naming violations', value: shown(raw.schema.namingViolations), warn: true },
   ]
 
   const autoStats = [
     { label: 'Active flows', value: shown(raw.automation.activeFlows), warn: false },
     { label: 'Inactive flows', value: shown(raw.automation.inactiveFlows), warn: true },
     { label: 'Circular deps', value: shown(raw.automation.circularDependencies), warn: true },
+    { label: 'No error handling', value: shown(raw.automation.flowsWithoutErrorHandling), warn: true },
   ]
 
   return (
@@ -111,6 +127,7 @@ export function OrgSnapshot({ scored }: SnapProps) {
       <Section title="Security">
         <StatRow label="Admin users" value={shown(raw.security.adminUsers)} warn={false} />
         <StatRow label="Dormant admins" value={shown(raw.security.dormantAdmins)} warn />
+        <StatRow label="Users without MFA" value={shown(raw.security.usersWithoutMFA)} warn />
         <StatRow label="Audit logging" value={audit === null ? NOT_MEASURED : audit ? 'On' : 'Off'} warn={audit === false} />
       </Section>
     </div>

@@ -17,6 +17,7 @@
     "type-check:api": "tsc --noEmit -p tsconfig.server.json",
     "type-check:cli": "tsc -p tsconfig.cli.json",
     "scan": "tsx cli/vytal.ts",
+    "vytal": "tsx cli/vytal.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",

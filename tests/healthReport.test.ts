@@ -10,7 +10,7 @@ function payload(platform: 'dynamics365' | 'salesforce', withProcessFit: boolean
     connection: { id: 'o1', platform, orgName: 'Acme', orgUrl: 'https://acme.example', connectedAt: new Date('2026-11-01') },
     schema: { totalEntities: 300, customEntities: 40, unusedEntities: 5, totalFields: 900, unusedFields: n, deprecatedObjects: n, namingViolations: n },
     automation: { totalFlows: 20, activeFlows: 15, inactiveFlows: 5, circularDependencies: n, maxNestingDepth: n, flowsWithoutErrorHandling: n, deprecatedApiCalls: 2 },
-    dataQuality: { totalRecordsSampled: n, duplicateCount: n, incompleteRequiredFields: n, staleRecords30d: n, staleRecords90d: n },
+    dataQuality: { totalRecordsSampled: n, duplicateCount: n, incompleteRequiredFields: n, staleRecords30d: n, staleRecords90d: n, staleRecords180d: n },
     security: { totalUsers: 50, adminUsers: 4, dormantAdmins: 1, usersWithoutMFA: n, rolesWithExcessivePrivilege: 2, auditLogEnabled: true },
     adoption: { monthlyActiveUsers: 30, totalLicensedUsers: 45, featureUtilisationPct: n, automationsPerActiveUser: 0.5, recentCustomisations30d: 6 },
     ...(withProcessFit ? { processFit: { closedDealsAnalysed: 120, wonDealsAnalysed: 40, skippedStageDeals: 14, backwardMoveDeals: 9, createdClosedDeals: 3 } } : {}),

@@ -49,6 +49,7 @@ export interface RawHealthPayload {
     incompleteRequiredFields: Measured<number> // percentage 0-100
     staleRecords30d: Measured<number>
     staleRecords90d: Measured<number>
+    staleRecords180d: Measured<number>
   }
 
   security: {
@@ -99,6 +100,8 @@ export interface ScoredHealthPayload {
   checksTotal: number
   raw: RawHealthPayload        // the measured values behind the score (null = not measured)
   trend?: number      // delta from last scan (positive = improving)
+  /** Where each measured value came from, when the scan recorded it (server-side scans). */
+  scanEvidence?: ScanEvidence
   dimensions: {
     schema: DimensionScore
     automation: DimensionScore
@@ -108,6 +111,13 @@ export interface ScoredHealthPayload {
     processFit: DimensionScore
   }
   scannedAt: Date
+}
+
+// Evidence a scan can return alongside its payload: the request behind each
+// metric, sample record IDs, and why a metric was not measured.
+export interface ScanEvidence {
+  evidence: Array<{ metric: string; value: number | boolean | null; source: string; note?: string; sampleIds?: string[] }>
+  notMeasured: Array<{ metric: string; reason: string }>
 }
 
 // ─── Issues ───────────────────────────────────────────────────────────────────
@@ -140,4 +150,49 @@ export interface AIDiagnosis {
   recommendations: AIRecommendation[]
   riskLevel: 'healthy' | 'watch' | 'attention' | 'critical'
   generatedAt: Date
+}
+
+// ─── Stored scans and the CRM estate ─────────────────────────────────────────
+//
+// Developers run scans from the CLI and push them to the API; the app shows
+// them. A stored scan is the scored payload (with its evidence) plus the AI
+// diagnosis. After a JSON round trip its dates are ISO strings; the app
+// revives them before use.
+
+export type ScanSource = 'cli' | 'app' | 'demo'
+
+export interface StoredScan {
+  version: 1
+  source: ScanSource
+  scored: ScoredHealthPayload
+  diagnosis: AIDiagnosis | null
+  /** Platform-specific readings shown but not scored, e.g. Salesforce limits. */
+  extras?: Record<string, unknown> | null
+}
+
+export interface EstateScanPoint {
+  scanId: string
+  scannedAt: string
+  overallScore: number | null
+}
+
+/** One CRM org in the estate: its latest scan plus recent score history. */
+export interface EstateOrg {
+  /** Stable key for the org: platform plus CRM org ID (or name when no ID). */
+  key: string
+  platform: CRMPlatform
+  orgName: string
+  orgUrl: string | null
+  crmOrgId: string | null
+  latestScanId: string
+  scannedAt: string
+  source: ScanSource
+  overallScore: number | null
+  dimensionScores: Partial<Record<keyof ScoredHealthPayload['dimensions'], number | null>>
+  issueCount: number
+  criticalCount: number
+  checksMeasured: number | null
+  checksTotal: number | null
+  /** Oldest first, up to the last 12 scans. */
+  history: EstateScanPoint[]
 }

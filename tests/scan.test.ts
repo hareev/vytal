@@ -213,10 +213,14 @@ test('evidence file and summary carry scores but no token', async () => {
 })
 
 test('parses the scan command line', () => {
-  assert.deepEqual(
-    { ...parseArgs(['scan', 'salesforce', '--target-org', 'acme', '--out', 'reports', '--json']) },
-    { out: 'reports', json: true, help: false, command: 'scan', platform: 'salesforce', targetOrg: 'acme' },
-  )
+  const a = parseArgs(['scan', 'salesforce', '--target-org', 'acme', '--out', 'reports', '--json'])
+  assert.equal(a.command, 'scan')
+  assert.equal(a.platform, 'salesforce')
+  assert.equal(a.targetOrg, 'acme')
+  assert.equal(a.out, 'reports')
+  assert.equal(a.json, true)
+  assert.equal(a.push, false)
+  assert.equal(a.diagnose, true)
   assert.equal(parseArgs(['salesforce', '-o', 'x']).targetOrg, 'x')
   assert.equal(parseArgs(['salesforce', '--target-org=y']).targetOrg, 'y')
 })

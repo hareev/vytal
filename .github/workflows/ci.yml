@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Type-check frontend
+        run: npm run type-check
+      - name: Type-check API
+        run: npm run type-check:api
+      - name: Type-check CLI, core and tests
+        run: npm run type-check:cli
+      # Scans run against fake orgs (tests/), so no CRM credentials are needed.
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npx vite build

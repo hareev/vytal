@@ -373,6 +373,7 @@ export class D365Adapter implements BaseAdapter {
       incompleteRequiredFields: null,
       staleRecords30d: null,
       staleRecords90d: null,
+      staleRecords180d: null,
       _activeDuplicateRules: activeRules,
     } as RawHealthPayload['dataQuality'] & { _activeDuplicateRules: number }
   }

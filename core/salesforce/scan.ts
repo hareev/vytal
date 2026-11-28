@@ -87,7 +87,7 @@ export async function scanSalesforceOrg(client: SalesforceClient, now = new Date
     },
     dataQuality: {
       totalRecordsSampled: null, duplicateCount: null, incompleteRequiredFields: null,
-      staleRecords30d: null, staleRecords90d: null,
+      staleRecords30d: null, staleRecords90d: null, staleRecords180d: null,
     },
     security: {
       totalUsers: null, adminUsers: null, dormantAdmins: null, usersWithoutMFA: null,
@@ -330,7 +330,7 @@ export async function scanSalesforceOrg(client: SalesforceClient, now = new Date
     'schema.unusedFields', 'schema.deprecatedObjects', 'schema.namingViolations',
     'automation.circularDependencies', 'automation.maxNestingDepth', 'automation.flowsWithoutErrorHandling',
     'dataQuality.totalRecordsSampled', 'dataQuality.duplicateCount', 'dataQuality.incompleteRequiredFields',
-    'dataQuality.staleRecords30d', 'dataQuality.staleRecords90d',
+    'dataQuality.staleRecords30d', 'dataQuality.staleRecords90d', 'dataQuality.staleRecords180d',
     'security.usersWithoutMFA', 'adoption.featureUtilisationPct',
   ]) {
     notMeasured.push({ metric, reason: 'Not in the first Salesforce slice yet.' })

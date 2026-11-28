@@ -2,8 +2,7 @@ import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/hooks/useAuthStore'
-
-type Platform = 'dynamics365' | 'salesforce' | 'siebel' | 'hubspot'
+import { CliSteps } from '@/components/health/shared'
 
 interface ModuleSelection {
   sales: boolean
@@ -29,18 +28,11 @@ const INDUSTRIES = [
 
 const TEAM_SIZES = ['Solo', '2–10', '11–50', '51–200', '200+']
 
-const CRM_OPTIONS: Array<{ id: Platform; label: string; color: string }> = [
-  { id: 'dynamics365', label: 'Dynamics 365', color: '#00a4ef' },
-  { id: 'salesforce', label: 'Salesforce', color: '#00a1e0' },
-  { id: 'siebel', label: 'Oracle Siebel', color: '#c74634' },
-  { id: 'hubspot', label: 'HubSpot', color: '#ff7a59' },
-]
-
 const MODULE_OPTIONS: Array<{ key: keyof ModuleSelection; icon: string; title: string; desc: string }> = [
+  { key: 'health', icon: '📊', title: 'CRM Health', desc: 'Health scores, findings and AI recommendations for every CRM org you run' },
   { key: 'sales', icon: '💼', title: 'Sales CRM', desc: 'Contacts, deals, pipeline, activities' },
   { key: 'marketing', icon: '📢', title: 'Marketing', desc: 'Campaigns, segments, email sequences' },
   { key: 'service', icon: '🎧', title: 'Customer Service', desc: 'Support tickets, SLAs, knowledge base' },
-  { key: 'health', icon: '📊', title: 'Health Monitor', desc: 'CRM health scoring and AI diagnosis' },
 ]
 
 const TOTAL_STEPS = 5
@@ -66,7 +58,7 @@ function StepDots({ current }: { current: number }) {
 }
 
 function StepLabel({ step }: { step: number }) {
-  const labels = ['Workspace', 'Modules', 'Connect CRM', 'Invite Team', 'All done']
+  const labels = ['Workspace', 'Modules', 'CRM orgs', 'Invite Team', 'All done']
   return (
     <p style={{ textAlign: 'center', fontSize: '11px', color: 'var(--text-tertiary)', marginBottom: '0.5rem', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
       Step {step + 1} of {TOTAL_STEPS} — {labels[step]}
@@ -87,10 +79,6 @@ export function Onboarding() {
 
   // Step 2 state
   const [modules, setModules] = useState<ModuleSelection>({ sales: true, marketing: true, service: true, health: true })
-
-  // Step 3 state
-  const [selectedCrm, setSelectedCrm] = useState<Platform | null>(null)
-  const [credentials, setCredentials] = useState<Record<string, string>>({})
 
   // Step 4 state
   const [invites, setInvites] = useState<InviteRow[]>([
@@ -309,106 +297,21 @@ export function Onboarding() {
             </div>
           )}
 
-          {/* ── Step 2: Connect CRM ── */}
+          {/* ── Step 2: CRM orgs (onboarded from the CLI) ── */}
           {step === 2 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
-                <h2 style={{ fontSize: '20px', fontWeight: 600, letterSpacing: '-0.02em', marginBottom: '4px' }}>Already using a CRM?</h2>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>Connect your existing CRM to import data automatically.</p>
+                <h2 style={{ fontSize: '20px', fontWeight: 600, letterSpacing: '-0.02em', marginBottom: '4px' }}>Bring in your CRM orgs</h2>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '14px', lineHeight: 1.5 }}>
+                  A developer onboards each Salesforce or Dynamics 365 org with the Vytal CLI. Scans are read-only, and the results
+                  appear under CRM Health for everyone in this workspace. No CRM credentials are entered or stored here.
+                </p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                {CRM_OPTIONS.map(crm => (
-                  <button
-                    key={crm.id}
-                    onClick={() => setSelectedCrm(prev => prev === crm.id ? null : crm.id)}
-                    style={{
-                      padding: '16px 12px',
-                      borderRadius: '10px',
-                      border: '0.5px solid',
-                      borderColor: selectedCrm === crm.id ? 'var(--accent)' : 'var(--border)',
-                      background: selectedCrm === crm.id ? 'var(--accent-bg)' : 'transparent',
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      transition: 'all 0.15s',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '8px',
-                    }}
-                  >
-                    <div style={{ width: '36px', height: '36px', borderRadius: '8px', background: crm.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <span style={{ fontSize: '14px', fontWeight: 700, color: '#fff' }}>{crm.label[0]}</span>
-                    </div>
-                    <span style={{ fontSize: '13px', fontWeight: 500, color: selectedCrm === crm.id ? 'var(--accent-text)' : 'var(--text-primary)' }}>
-                      {crm.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <CliSteps />
 
-              {selectedCrm && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', borderRadius: '10px', background: 'var(--bg-secondary)', border: '0.5px solid var(--border)' }}>
-                  <p style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', margin: 0 }}>
-                    {CRM_OPTIONS.find(c => c.id === selectedCrm)?.label} credentials
-                  </p>
-
-                  {selectedCrm === 'dynamics365' && (
-                    <>
-                      {[
-                        { key: 'orgUrl', label: 'Organisation URL', placeholder: 'https://your-org.crm.dynamics.com', type: 'url' },
-                        { key: 'clientId', label: 'Client ID', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', type: 'text' },
-                        { key: 'clientSecret', label: 'Client Secret', placeholder: '••••••••', type: 'password' },
-                        { key: 'tenantId', label: 'Tenant ID', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', type: 'text' },
-                      ].map(field => (
-                        <div key={field.key}>
-                          <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, marginBottom: '4px', color: 'var(--text-secondary)' }}>{field.label}</label>
-                          <input
-                            type={field.type}
-                            placeholder={field.placeholder}
-                            value={credentials[field.key] ?? ''}
-                            onChange={e => setCredentials(prev => ({ ...prev, [field.key]: e.target.value }))}
-                            style={inputStyle}
-                          />
-                        </div>
-                      ))}
-                    </>
-                  )}
-
-                  {selectedCrm !== 'dynamics365' && (
-                    <>
-                      {[
-                        { key: 'instanceUrl', label: 'Instance URL', placeholder: 'https://your-org.my.crm.com', type: 'url' },
-                        { key: 'apiKey', label: 'API Key / Access Token', placeholder: '••••••••', type: 'password' },
-                      ].map(field => (
-                        <div key={field.key}>
-                          <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, marginBottom: '4px', color: 'var(--text-secondary)' }}>{field.label}</label>
-                          <input
-                            type={field.type}
-                            placeholder={field.placeholder}
-                            value={credentials[field.key] ?? ''}
-                            onChange={e => setCredentials(prev => ({ ...prev, [field.key]: e.target.value }))}
-                            style={inputStyle}
-                          />
-                        </div>
-                      ))}
-                    </>
-                  )}
-
-                  <button onClick={() => setStep(3)} style={primaryBtn}>
-                    Connect &amp; continue
-                  </button>
-                </div>
-              )}
-
-              {!selectedCrm && (
-                <button onClick={() => setStep(3)} style={primaryBtn}>
-                  Continue
-                </button>
-              )}
-
-              <button onClick={() => setStep(3)} style={skipLink}>
-                Skip for now
+              <button onClick={() => setStep(3)} style={primaryBtn}>
+                Continue
               </button>
             </div>
           )}

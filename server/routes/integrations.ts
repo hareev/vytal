@@ -6,7 +6,6 @@ import { processCapture } from '../lib/captureProcessor.js';
 import { GmailAdapter } from '../lib/channels/adapters/gmail.js';
 import { OutlookAdapter } from '../lib/channels/adapters/outlook.js';
 import { SlackAdapter } from '../lib/channels/adapters/slack.js';
-import { TeamsAdapter } from '../lib/channels/adapters/teams.js';
 
 const router = new Hono();
 
