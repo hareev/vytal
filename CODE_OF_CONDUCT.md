@@ -36,7 +36,7 @@ This Code of Conduct applies within all project spaces — GitHub issues, pull r
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behaviour may be reported by opening a GitHub issue marked **[conduct]** or by contacting the maintainer directly via the contact information on their GitHub profile.
+Instances of abusive, harassing, or otherwise unacceptable behaviour may be reported privately by email to **hareev@gmail.com** with the subject line `[vytal conduct]`. Please do not report conduct issues in public issues or discussions.
 
 All complaints will be reviewed and investigated promptly and fairly. All maintainers are obligated to respect the privacy and security of the reporter of any incident.
 

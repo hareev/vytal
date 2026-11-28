@@ -16,7 +16,9 @@ The health check tells you what is wrong with your CRM estate. The headless plat
 
 **No vendor lock-in. Your data stays in your own database.**
 
-How the code compares with the [white paper on Zenodo](https://doi.org/10.5281/zenodo.20636033): [docs/WHITEPAPER_PARITY.md](docs/WHITEPAPER_PARITY.md).
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20636033.svg)](https://doi.org/10.5281/zenodo.20636033)
+
+White paper: [Vytal: An Open-Source AI-Powered CRM Health Intelligence Platform](https://doi.org/10.5281/zenodo.20636033) (Zenodo). How the code compares with it: [docs/WHITEPAPER_PARITY.md](docs/WHITEPAPER_PARITY.md).
 
 - [Part 1: CRM health check](#part-1-crm-health-check)
 - [Part 2: Headless CRM platform](#part-2-headless-crm-platform)
@@ -380,7 +382,8 @@ vytal/
 │   ├── lib/report/       # Client report (HTML) and evidence (JSON) export
 │   ├── lib/api/          # Typed API client and in-memory mock
 │   ├── hooks/            # Zustand stores
-│   └── pages/            # Connect, Dashboard, Sales, Marketing, Service, Knowledge, Captures, Integrations
+│   ├── lib/health/       # CRM Health estate, stored scans, and the demo (mock orgs, real scans)
+│   └── pages/            # health (estate, org report), Sales, Marketing, Service, Knowledge, Captures, Integrations
 ├── tests/                # node:test suites (scoring, process fit, Salesforce and D365 scans, report)
 └── docs/index.html       # Project site (GitHub Pages)
 ```
@@ -421,7 +424,7 @@ Planned, not built yet:
 
 # Contributing
 
-PRs welcome. Highest-value contributions right now:
+PRs welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); questions go to [Discussions](https://github.com/hareev/vytal/discussions) (see [SUPPORT.md](SUPPORT.md)). Report security problems privately as described in [SECURITY.md](SECURITY.md), never in a public issue. Highest-value contributions right now:
 
 1. **Dynamics 365 checks:** the "not measured yet" list above, in `core/d365/`
 2. **Salesforce checks:** the "not measured yet" list above, in `core/salesforce/`
@@ -431,6 +434,14 @@ PRs welcome. Highest-value contributions right now:
 6. **Sequence delivery:** email provider integrations for the sequence scheduler
 
 Open an issue before starting anything large.
+
+---
+
+# Citing Vytal
+
+Use GitHub's **Cite this repository** button (from [CITATION.cff](CITATION.cff)), or cite the white paper:
+
+> Vadivel, H. (2026). *Vytal: An Open-Source AI-Powered CRM Health Intelligence Platform* (v1.2). Zenodo. https://doi.org/10.5281/zenodo.20636033
 
 ---
 

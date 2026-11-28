@@ -1,0 +1,52 @@
+name: New health check or CRM connector
+description: Propose a check Vytal should measure, or a CRM platform it should scan.
+labels: [connector]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What are you proposing?
+      options:
+        - A new check for an existing platform (Dynamics 365 or Salesforce)
+        - A new CRM platform (HubSpot, Zoho, SugarCRM, Pega, Freshsales, Pipedrive, other)
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: "Dynamics 365"
+    validations:
+      required: true
+  - type: dropdown
+    id: dimension
+    attributes:
+      label: Health dimension
+      options:
+        - Schema hygiene
+        - Automation complexity
+        - Data quality
+        - Security posture
+        - Adoption health
+        - Process fit
+        - Several or not sure
+  - type: textarea
+    id: measure
+    attributes:
+      label: What to measure, and why it matters
+      description: The signal, the threshold at which it becomes a problem, and what a team should do about it.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Read-only source
+      description: The API endpoint, query or metadata it comes from, and the permission the scanning user needs. Scans must only read.
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to build this (see "Adding a CRM connector or check" in CONTRIBUTING.md)

@@ -30,6 +30,20 @@ Vytal adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Onboarding step "Connect CRM" now hands off to the CLI; it no longer collects CRM credentials
 - CI workflow: type-checks, tests and build
 - `docs/WHITEPAPER_PARITY.md`: how the code compares with the white paper
+- Open-source project files: `SECURITY.md` (private reporting by email), `SUPPORT.md`, `CITATION.cff` (cites the Zenodo white paper), issue forms (bug, feature, new check or connector), a PR template, `CODEOWNERS`, Dependabot for npm and GitHub Actions, `.nvmrc` and `.editorconfig`
+- Security workflow: gitleaks over the full history, dependency review on pull requests, and `npm audit` (fails on critical)
+- `package.json` metadata: homepage, repository, bugs, keywords and `engines` (Node 20+)
+
+### Changed
+
+- `CONTRIBUTING.md` describes connectors as read-only `core/<platform>/` scans with a CLI command, instead of browser adapters
+- Code of conduct reports go privately by email instead of in a public issue
+
+### Security
+
+- Every API request body is capped at 1 MB (scan pushes at 5 MB), so oversized payloads cannot exhaust memory during validation
+- Updated `hono` to 4.13.23, `react-router-dom` to 6.30.6 and `@hono/node-server` to 1.19.19. Still open, needing major upgrades: `zod` 3 → 4 and `react-router-dom` 6 → 7
+- Stopped tracking `.DS_Store` files
 
 ### Planned
 

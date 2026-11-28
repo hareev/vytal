@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Vytal does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please remove CRM credentials, tokens, org URLs and record data from anything you paste.
+        Security problems go by email instead, see SECURITY.md.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI (vytal login / scan / push)
+        - Dynamics 365 scan
+        - Salesforce scan
+        - Scoring or issues
+        - CRM Health pages in the app
+        - Headless CRM API (contacts, deals, tickets, ...)
+        - Other app pages
+        - Docs
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `npm run vytal -- scan d365 ...`
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output or screenshots
+      description: Console output, the CLI summary, or the relevant entry from the evidence file. Redact anything sensitive.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "0.3.0, or a commit hash from main"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "Node 20.x, macOS 15 / Ubuntu 24.04 / Windows 11, mock mode or real API"
