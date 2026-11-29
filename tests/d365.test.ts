@@ -329,8 +329,10 @@ test('D365 scan measures schema, automation, data quality, security and adoption
 
 test('D365 scan never writes to Dataverse and keeps tokens out of URLs', async () => {
   const { calls } = await runScan()
+  const orgOrigin = new URL(ORG).origin
   for (const c of calls) {
-    if (c.url.startsWith(ORG)) assert.equal(c.method, 'GET')
+    const callOrigin = new URL(c.url).origin
+    if (callOrigin === orgOrigin) assert.equal(c.method, 'GET')
     else assert.ok(c.method === 'GET' || c.url.endsWith('/$batch'))
     assert.ok(!c.url.includes('token-not-real'))
   }
