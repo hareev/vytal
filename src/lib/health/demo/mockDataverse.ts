@@ -49,13 +49,25 @@ export function mockD365Fetch(t: MockD365Tenant): FetchLike {
   return async (url, init) => {
     const u = new URL(url)
 
+    const hasGraphScope = (scope: string): boolean => {
+      const entries = scope.trim().split(/\s+/).filter(Boolean)
+      return entries.some(entry => {
+        try {
+          return new URL(entry).hostname === 'graph.microsoft.com'
+        } catch {
+          return false
+        }
+      })
+    }
+
     // ── Entra ID tokens ──
     if (u.host === 'login.microsoftonline.com') {
       const scope = new URLSearchParams(init.body ?? '').get('scope') ?? ''
-      if (scope.includes('graph.microsoft.com') && !t.graphConsent) {
+      const graphRequested = hasGraphScope(scope)
+      if (graphRequested && !t.graphConsent) {
         return respond(400, { error: 'invalid_client', error_description: 'AADSTS65001: The app registration has no admin consent for Microsoft Graph.' })
       }
-      return respond(200, { access_token: `demo-${scope.includes('graph') ? 'graph' : 'dataverse'}-token`, expires_in: 3599 })
+      return respond(200, { access_token: `demo-${graphRequested ? 'graph' : 'dataverse'}-token`, expires_in: 3599 })
     }
 
     // ── Microsoft Graph ──
