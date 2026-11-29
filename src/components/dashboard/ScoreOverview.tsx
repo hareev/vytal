@@ -1,4 +1,5 @@
 import type { ScoredHealthPayload } from '@/types/health'
+import { scoreBand } from '@/components/health/shared'
 
 interface Props {
   scored: ScoredHealthPayload
@@ -24,7 +25,7 @@ function riskLabel(score: number | null): { label: string; color: string } {
 }
 
 export function ScoreOverview({ scored }: Props) {
-  const { overallScore, dimensions, checksMeasured, checksTotal } = scored
+  const { overallScore, dimensions, checksMeasured, checksTotal, trend } = scored
   const risk = riskLabel(overallScore)
 
   // SVG ring params
@@ -36,7 +37,7 @@ export function ScoreOverview({ scored }: Props) {
     <div style={{ background: 'var(--bg-card)', border: '0.5px solid var(--border)', borderRadius: '16px', padding: '20px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
         <span style={{ fontSize: '13px', fontWeight: 500 }}>Health score breakdown</span>
-        <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', background: 'var(--warning-bg)', color: 'var(--warning-text)', fontWeight: 500 }}>
+        <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', background: scoreBand(overallScore).bg, color: scoreBand(overallScore).text, fontWeight: 500 }}>
           {risk.label}
         </span>
       </div>
@@ -59,6 +60,11 @@ export function ScoreOverview({ scored }: Props) {
             <span style={{ fontSize: '20px', fontWeight: 600, lineHeight: 1 }}>{overallScore ?? '—'}</span>
             <span style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>{overallScore === null ? 'not measured' : '/100'}</span>
           </div>
+          {trend !== undefined && (
+            <div title="Change in overall score since the previous scan of this org" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', bottom: '-16px', whiteSpace: 'nowrap', fontSize: '10px', fontWeight: 500, color: trend > 0 ? 'var(--success)' : trend < 0 ? 'var(--danger)' : 'var(--text-tertiary)' }}>
+              {trend > 0 ? `+${trend}` : trend === 0 ? 'no change' : trend} since last scan
+            </div>
+          )}
         </div>
 
         {/* Dimension bars */}

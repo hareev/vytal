@@ -1,67 +1,141 @@
 #!/usr/bin/env node
 // ─── Vytal command line ──────────────────────────────────────────────────────
 //
-//   npm run scan -- salesforce --target-org <alias> [--out <dir>] [--json]
+// The CLI is how developers onboard CRM orgs: it scans them (read-only) and
+// pushes the results to the Vytal API, where business and product people read
+// them in the app's CRM estate.
 //
-// Uses the login the Salesforce CLI already holds (`sf org login web`), so no
-// Connected App is needed. The access token is read from `sf org display`,
-// kept in memory for the scan and never printed or written to disk.
-// The scan only sends GET requests; it changes nothing in the org.
+//   npm run vytal -- login --api <url> --email <email>
+//   npm run vytal -- scan salesforce --target-org <alias> [--push]
+//   npm run vytal -- scan d365 --org-url <url> --tenant-id <id> --client-id <id> [--push]
+//   npm run vytal -- push <evidence-file.json>
+//
+// Salesforce reuses the Salesforce CLI login (`sf org login web`); the access
+// token is read from `sf org display`, kept in memory and never written out.
+// Dynamics 365 uses an app registration; its secret is read from the
+// D365_CLIENT_SECRET environment variable, never from a flag, so it stays out
+// of shell history. Scans only read; they change nothing in the org.
 
 import { execFile } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { SalesforceClient } from '../core/salesforce/client'
-import { scanSalesforceOrg, type SalesforceScanResult } from '../core/salesforce/scan'
+import { scanSalesforceOrg } from '../core/salesforce/scan'
+import { runD365Scan } from '../core/d365/run'
 import { scoreHealthPayload } from '../src/lib/scoring/engine'
-import type { ScoredHealthPayload } from '../src/types/health'
+import type { RawHealthPayload, ScoredHealthPayload } from '../src/types/health'
+import {
+  DEFAULT_API_URL, clearConfig, loadConfig, login, pushScan, saveConfig, type EvidenceFile,
+} from './push'
 
-const VERSION = '0.1.0'
+export type { EvidenceFile } from './push'
+
+const VERSION = '0.2.0'
 const run = promisify(execFile)
 
-interface Args {
-  command?: string
+type Command = 'scan' | 'push' | 'login' | 'logout'
+type Platform = 'salesforce' | 'dynamics365'
+
+export interface Args {
+  command?: Command
   platform?: string
   targetOrg?: string
+  orgUrl?: string
+  tenantId?: string
+  clientId?: string
+  file?: string
+  api?: string
+  email?: string
   out: string
   json: boolean
+  push: boolean
+  diagnose: boolean
   help: boolean
 }
 
-export function parseArgs(argv: string[]): Args {
-  const args: Args = { out: '.', json: false, help: false }
+const PLATFORM_ALIASES: Record<string, Platform> = {
+  salesforce: 'salesforce', sf: 'salesforce',
+  d365: 'dynamics365', dynamics: 'dynamics365', dynamics365: 'dynamics365', dataverse: 'dynamics365',
+}
+
+export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = {}): Args {
+  const args: Args = { out: '.', json: false, push: false, diagnose: true, help: false }
   const positional: string[] = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--help' || a === '-h') args.help = true
-    else if (a === '--json') args.json = true
-    else if (a === '--target-org' || a === '-o') args.targetOrg = argv[++i]
-    else if (a.startsWith('--target-org=')) args.targetOrg = a.slice('--target-org='.length)
-    else if (a === '--out') args.out = argv[++i] ?? '.'
-    else if (a.startsWith('--out=')) args.out = a.slice('--out='.length)
-    else positional.push(a)
+    const eq = a.indexOf('=')
+    const [flag, inline] = a.startsWith('--') && eq > 0 ? [a.slice(0, eq), a.slice(eq + 1)] : [a, undefined]
+    const take = () => inline ?? argv[++i]
+    switch (flag) {
+      case '--help': case '-h': args.help = true; break
+      case '--json': args.json = true; break
+      case '--push': args.push = true; break
+      case '--no-diagnose': args.diagnose = false; break
+      case '--target-org': case '-o': args.targetOrg = take(); break
+      case '--org-url': args.orgUrl = take(); break
+      case '--tenant-id': args.tenantId = take(); break
+      case '--client-id': args.clientId = take(); break
+      case '--api': args.api = take(); break
+      case '--email': args.email = take(); break
+      case '--out': args.out = take() ?? '.'; break
+      default:
+        // An unknown flag shows the help rather than being read as a value.
+        if (a.startsWith('-')) args.help = true
+        else positional.push(a)
+    }
   }
-  // Accept both `scan salesforce` and plain `salesforce`.
-  if (positional[0] === 'scan') positional.shift()
-  args.command = 'scan'
-  args.platform = positional[0]
+  const first = positional[0]
+  if (first === 'login' || first === 'logout' || first === 'push' || first === 'scan') {
+    args.command = first
+    positional.shift()
+  } else if (first && PLATFORM_ALIASES[first]) {
+    // `npm run scan -- salesforce ...` keeps working.
+    args.command = 'scan'
+  }
+  if (args.command === 'scan') args.platform = positional[0] ? (PLATFORM_ALIASES[positional[0]] ?? positional[0]) : undefined
+  if (args.command === 'push') args.file = positional[0]
+  // Dynamics 365 settings can come from the environment, like the secret.
+  args.orgUrl ??= env.D365_ORG_URL
+  args.tenantId ??= env.D365_TENANT_ID
+  args.clientId ??= env.D365_CLIENT_ID
   return args
 }
 
-const HELP = `Vytal ${VERSION}: CRM health scan
+const HELP = `Vytal ${VERSION}: onboard CRM orgs and scan their health
+
+The CLI scans CRM orgs (read-only) and pushes the results to the Vytal API.
+Business and product people then read them in the app, under CRM health.
 
 Usage:
-  npm run scan -- salesforce --target-org <alias> [--out <dir>] [--json]
+  npm run vytal -- login --api <url> --email <email>
+  npm run vytal -- scan salesforce --target-org <alias> [--push] [--out <dir>] [--json]
+  npm run vytal -- scan d365 --org-url <url> --tenant-id <id> --client-id <id> [--push]
+  npm run vytal -- push <evidence-file.json>
+  npm run vytal -- logout
 
-Options:
-  -o, --target-org  Salesforce CLI alias or username to scan (required).
-                    Log in first with: sf org login web --alias <alias>
+Scan options:
+  -o, --target-org  Salesforce CLI alias or username. Log in first with:
+                    sf org login web --alias <alias>
+  --org-url         Dynamics 365 org URL (or D365_ORG_URL)
+  --tenant-id       Entra ID tenant (or D365_TENANT_ID)
+  --client-id       App registration client ID (or D365_CLIENT_ID)
+                    The client secret is read from D365_CLIENT_SECRET only.
+  --push            Send the result to the Vytal API after the scan.
+  --no-diagnose     With --push, skip the AI diagnosis.
   --out             Folder for the evidence file (default: current folder).
   --json            Print the full result as JSON instead of a summary.
 
-The scan is read-only. The evidence file holds counts, setup names, stage
-names and record IDs, never record contents or the access token.`
+Login:
+  --api             Vytal API URL including /api (default: ${DEFAULT_API_URL})
+  --email           Your Vytal account email. The password is read from
+                    VYTAL_PASSWORD or asked for. The token is saved to
+                    ~/.vytal/config.json (owner-only). VYTAL_API_URL and
+                    VYTAL_TOKEN override the saved values, e.g. in CI.
+
+Scans are read-only. Evidence files and pushes hold counts, setup names,
+stage names and record IDs, never record contents or CRM credentials.`
 
 interface SfOrgDisplay {
   status: number
@@ -96,29 +170,20 @@ async function salesforceLogin(targetOrg: string): Promise<{ instanceUrl: string
   return { accessToken, instanceUrl }
 }
 
-export interface EvidenceFile {
-  tool: 'vytal'
-  version: string
-  platform: 'salesforce'
-  org: { id: string; name: string; instanceUrl: string }
-  scannedAt: string
-  scored: ScoredHealthPayload
-  evidence: SalesforceScanResult['evidence']
-  notMeasured: SalesforceScanResult['notMeasured']
-  extras: SalesforceScanResult['extras']
-}
-
-export function buildEvidenceFile(result: SalesforceScanResult, scored: ScoredHealthPayload): EvidenceFile {
+export function buildEvidenceFile(
+  result: { raw: RawHealthPayload; evidence: EvidenceFile['evidence']; notMeasured: EvidenceFile['notMeasured']; extras?: unknown },
+  scored: ScoredHealthPayload,
+): EvidenceFile {
   return {
     tool: 'vytal',
     version: VERSION,
-    platform: 'salesforce',
+    platform: result.raw.connection.platform,
     org: { id: result.raw.connection.id, name: result.raw.connection.orgName, instanceUrl: result.raw.connection.orgUrl },
     scannedAt: scored.scannedAt.toISOString(),
     scored,
     evidence: result.evidence,
     notMeasured: result.notMeasured,
-    extras: result.extras,
+    extras: (result.extras ?? null) as EvidenceFile['extras'],
   }
 }
 
@@ -133,7 +198,10 @@ export function formatSummary(file: EvidenceFile): string {
     lines.push(`  ${d.label.padEnd(18)} ${score(d.score).padStart(12)}   ${d.checksMeasured}/${d.checksTotal} checks`)
     for (const issue of d.issues) lines.push(`    [${issue.severity}] ${issue.title}`)
   }
-  const ex = file.extras
+  const ex = (file.extras ?? {}) as {
+    securityHealthCheck?: { score: number | null; highRiskSettings: unknown[] } | null
+    limitsNearMax?: Array<{ name: string; pctUsed: number }> | null
+  }
   if (ex.securityHealthCheck) {
     lines.push('')
     lines.push(`Salesforce Security Health Check: ${ex.securityHealthCheck.score ?? 'no score'} (${ex.securityHealthCheck.highRiskSettings.length} high-risk settings)`)
@@ -141,7 +209,7 @@ export function formatSummary(file: EvidenceFile): string {
   if (ex.limitsNearMax && ex.limitsNearMax.length) {
     lines.push(`Org limits at 80% or more: ${ex.limitsNearMax.map(l => `${l.name} ${l.pctUsed}%`).join(', ')}`)
   }
-  const unmeasured = file.notMeasured.filter(n => n.reason !== 'Not in the first Salesforce slice yet.')
+  const unmeasured = file.notMeasured.filter(n => !/^Not (in the first Salesforce slice|checked for Dynamics 365) yet/.test(n.reason))
   if (unmeasured.length) {
     lines.push('')
     lines.push('Could not measure:')
@@ -150,32 +218,89 @@ export function formatSummary(file: EvidenceFile): string {
   return lines.join('\n')
 }
 
-async function main(argv: string[]): Promise<number> {
-  const args = parseArgs(argv)
-  if (args.help || !args.platform) {
+async function scanD365(args: Args, env: NodeJS.ProcessEnv) {
+  const secret = env.D365_CLIENT_SECRET
+  if (!args.orgUrl || !args.tenantId || !args.clientId || !secret) {
+    throw new Error('Dynamics 365 needs --org-url, --tenant-id, --client-id and the D365_CLIENT_SECRET environment variable.')
+  }
+  if (!args.json) console.error(`Scanning ${args.orgUrl} (read-only)...`)
+  return runD365Scan({ orgUrl: args.orgUrl, tenantId: args.tenantId, clientId: args.clientId, clientSecret: secret })
+}
+
+async function readPassword(prompt: string): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) })
+  // Echo the prompt but not the characters typed.
+  const out = rl as unknown as { _writeToOutput: (s: string) => void }
+  out._writeToOutput = (text: string) => { if (text.includes(prompt)) process.stdout.write(prompt) }
+  const answer = await new Promise<string>(r => rl.question(prompt, r))
+  rl.close()
+  process.stdout.write('\n')
+  return answer
+}
+
+async function push(file: EvidenceFile, args: Args, env: NodeJS.ProcessEnv): Promise<void> {
+  const config = await loadConfig(env)
+  if (!config) throw new Error('Not logged in to the Vytal API. Run: npm run vytal -- login --email <you@company.com>')
+  if (!args.json) console.error(`Pushing to ${config.apiUrl}${args.diagnose ? ' (with AI diagnosis)' : ''}...`)
+  const r = await pushScan(file, config, { diagnose: args.diagnose })
+  const score = file.scored.overallScore
+  const change = r.previousScore !== null && score !== null ? ` (${score - r.previousScore >= 0 ? '+' : ''}${score - r.previousScore} since the last scan)` : ''
+  console.error(`Pushed scan ${r.scanId}${change}. It now shows in the app under CRM health.`)
+  if (r.diagnosisError) console.error(`The AI diagnosis was not generated: ${r.diagnosisError}`)
+}
+
+async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
+  const args = parseArgs(argv, env)
+  if (args.help || !args.command) {
     console.log(HELP)
     return args.help ? 0 : 1
   }
-  if (args.platform !== 'salesforce') {
-    console.error(`Only "salesforce" can be scanned from the command line so far (got "${args.platform}").`)
-    return 1
+
+  if (args.command === 'login') {
+    const apiUrl = (args.api ?? env.VYTAL_API_URL ?? DEFAULT_API_URL).replace(/\/$/, '')
+    if (!args.email) { console.error('Missing --email.'); return 1 }
+    const password = env.VYTAL_PASSWORD ?? await readPassword('Vytal password: ')
+    const token = await login(apiUrl, args.email, password)
+    const path = await saveConfig({ apiUrl, token, email: args.email }, env)
+    console.log(`Logged in to ${apiUrl} as ${args.email}. Token saved to ${path}.`)
+    return 0
   }
-  if (!args.targetOrg) {
-    console.error('Missing --target-org. Example: npm run scan -- salesforce --target-org my-org')
+  if (args.command === 'logout') {
+    await clearConfig(env)
+    console.log('Logged out; the saved token was removed.')
+    return 0
+  }
+  if (args.command === 'push') {
+    if (!args.file) { console.error('Missing the evidence file. Example: npm run vytal -- push vytal-salesforce-....json'); return 1 }
+    const file = JSON.parse(await readFile(resolve(args.file), 'utf8')) as EvidenceFile
+    if (file.tool !== 'vytal' || !file.scored) { console.error(`${args.file} is not a Vytal evidence file.`); return 1 }
+    await push(file, args, env)
+    return 0
+  }
+
+  let result
+  if (args.platform === 'salesforce') {
+    if (!args.targetOrg) {
+      console.error('Missing --target-org. Example: npm run vytal -- scan salesforce --target-org my-org')
+      return 1
+    }
+    const sfLogin = await salesforceLogin(args.targetOrg)
+    if (!args.json) console.error(`Scanning ${sfLogin.instanceUrl} (read-only)...`)
+    result = await scanSalesforceOrg(new SalesforceClient(sfLogin))
+  } else if (args.platform === 'dynamics365') {
+    result = await scanD365(args, env)
+  } else {
+    console.error(`Can scan "salesforce" or "d365" (got "${args.platform ?? ''}").`)
     return 1
   }
 
-  const login = await salesforceLogin(args.targetOrg)
-  const client = new SalesforceClient(login)
-  if (!args.json) console.error(`Scanning ${login.instanceUrl} (read-only)...`)
-  const result = await scanSalesforceOrg(client)
   const scored = scoreHealthPayload(result.raw)
   const file = buildEvidenceFile(result, scored)
-
   const outDir = resolve(args.out)
   await mkdir(outDir, { recursive: true })
   const stamp = file.scannedAt.replace(/[:.]/g, '-')
-  const outPath = join(outDir, `vytal-salesforce-${file.org.id}-${stamp}.json`)
+  const safeId = file.org.id.replace(/[^A-Za-z0-9-]/g, '')
+  const outPath = join(outDir, `vytal-${file.platform}-${safeId}-${stamp}.json`)
   await writeFile(outPath, JSON.stringify(file, null, 2) + '\n', 'utf8')
 
   if (args.json) console.log(JSON.stringify(file, null, 2))
@@ -184,6 +309,7 @@ async function main(argv: string[]): Promise<number> {
     console.log('')
     console.log(`Evidence written to ${outPath}`)
   }
+  if (args.push) await push(file, args, env)
   return 0
 }
 

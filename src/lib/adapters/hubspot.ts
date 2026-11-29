@@ -167,6 +167,7 @@ export class HubSpotAdapter implements BaseAdapter {
       incompleteRequiredFields: null,
       staleRecords30d: null,
       staleRecords90d: null,
+      staleRecords180d: null,
     }
   }
 

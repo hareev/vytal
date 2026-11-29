@@ -181,3 +181,39 @@ Return 3-5 recommendations, ordered by (impact DESC, effort ASC) — quick wins 
 Do not return "healthy" as the risk level when most checks were not measured.
 `;
 }
+
+// ─── From a pushed scan ───────────────────────────────────────────────────────
+// Scans pushed from the CLI carry the whole scored payload. Build the same
+// request the app sends (scores, coverage, issue titles and descriptions; no
+// raw org data) and validate it with the same schema.
+
+interface ScoredLike {
+  connection: { platform: string; orgName: string };
+  overallScore: number | null;
+  checksMeasured: number;
+  checksTotal: number;
+  dimensions: Record<string, {
+    label: string; score: number | null; checksMeasured: number; checksTotal: number; notMeasured: string[];
+    issues: Array<{ severity: string; title: string; description: string }>;
+  }>;
+}
+
+export function diagnosisRequestFromScored(scored: unknown): HealthDiagnosisRequest {
+  const s = scored as ScoredLike;
+  const dims = Object.fromEntries(Object.entries(s.dimensions ?? {}).map(([k, d]) => [k, {
+    label: d.label,
+    score: d.score,
+    checksMeasured: d.checksMeasured,
+    checksTotal: d.checksTotal,
+    notMeasured: d.notMeasured,
+    issues: d.issues.map((i) => ({ severity: i.severity, title: i.title, description: i.description })),
+  }]));
+  return healthDiagnosisRequestSchema.parse({
+    platform: s.connection?.platform,
+    orgName: s.connection?.orgName,
+    overallScore: s.overallScore,
+    checksMeasured: s.checksMeasured,
+    checksTotal: s.checksTotal,
+    dimensions: dims,
+  });
+}

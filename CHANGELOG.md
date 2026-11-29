@@ -9,6 +9,44 @@ Vytal adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Dynamics 365 scan in `core/d365/`** (server route `POST /api/health/d365/scan`), with an evidence trail per metric. It covers checks the white paper describes:
+  - naming violations against solution publisher prefixes
+  - deprecated columns used by active views
+  - unused own custom entities
+  - cloud flow loops found by depth-first search over the trigger graph
+  - flows without failure branches, and nesting depth
+  - sampled duplicates, required field completion and staleness
+  - System Administrators across business units
+  - dormant admins and MFA registration through Microsoft Graph (optional)
+  - monthly active users from user access auditing
+- Scoring rules for MFA registration and records not modified in 180 days (`dataQuality.staleRecords180d`)
+- **CLI onboarding, app consumption.** The CLI (`npm run vytal -- login | scan salesforce | scan d365 | push | logout`) scans orgs and pushes results to the API. The app's new **CRM Health** section shows every scanned org (weakest first, with a trend) and each org's report, score history and evidence. The in-app Connect page and its credential forms are gone.
+- Scan history API: `POST /api/health/scans` (with optional server-side AI diagnosis), `GET /api/health/scans`, `GET /api/health/scans/:id` and `GET /api/health/estate`
+- `scan_history` now stores the full scan, the CRM org ID and URL, coverage, critical count and source; `overall_score` can be null. **Run `npm run db:push`.**
+- Mock mode shows a demo CRM estate instead of an onboarding form. The CRM data is mock (`src/lib/health/demo/`), but the real D365 and Salesforce scans and the scoring engine run against it, so every result is what the code computes. No AI text is shown in the demo.
+- `core/d365/run.ts`: one D365 scan entry point shared by the CLI, the server route and the demo
+- Onboarding step "Connect CRM" now hands off to the CLI; it no longer collects CRM credentials
+- CI workflow: type-checks, tests and build
+- `docs/WHITEPAPER_PARITY.md`: how the code compares with the white paper
+- Open-source project files: `SECURITY.md` (private reporting by email), `SUPPORT.md`, `CITATION.cff` (cites the Zenodo white paper), issue forms (bug, feature, new check or connector), a PR template, `CODEOWNERS`, Dependabot for npm and GitHub Actions, `.nvmrc` and `.editorconfig`
+- Security workflow: gitleaks over the full history, dependency review on pull requests, and `npm audit` (fails on critical)
+- `package.json` metadata: homepage, repository, bugs, keywords and `engines` (Node 20+)
+
+### Changed
+
+- `CONTRIBUTING.md` describes connectors as read-only `core/<platform>/` scans with a CLI command, instead of browser adapters
+- Code of conduct reports go privately by email instead of in a public issue
+
+### Security
+
+- Every API request body is capped at 1 MB (scan pushes at 5 MB), so oversized payloads cannot exhaust memory during validation
+- Updated `hono` to 4.13.23, `react-router-dom` to 6.30.6 and `@hono/node-server` to 1.19.19. Still open, needing major upgrades: `zod` 3 → 4 and `react-router-dom` 6 → 7
+- Stopped tracking `.DS_Store` files
+
+### Planned
+
 - Org comparison view (side-by-side health scores across multiple orgs)
 - Sequence email delivery provider integrations (SendGrid, Resend, Postmark)
 - Public customer knowledge portal (unauthenticated read-only view)

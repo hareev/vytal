@@ -1,56 +1,23 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import { bodyLimit } from 'hono/body-limit';
+import { db, schema } from '../db/index.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { generateHealthDiagnosis, healthDiagnosisRequestSchema } from '../lib/healthDiagnosis.js';
+import { diagnosisRequestFromScored, generateHealthDiagnosis, healthDiagnosisRequestSchema } from '../lib/healthDiagnosis.js';
+import { buildEstate } from '../../src/lib/health/estate.js';
+import { D365ApiError } from '../../core/d365/client.js';
+import { runD365Scan } from '../../core/d365/run.js';
 
 const router = new Hono();
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function makeDataverseGetter(baseUrl: string, token: string) {
-  return async function apiGet<T>(path: string): Promise<T> {
-    const res = await fetch(`${baseUrl}${path}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-        'OData-MaxVersion': '4.0',
-        'OData-Version': '4.0',
-      },
-    });
-    if (!res.ok) throw new Error(`Dataverse API error ${res.status}: ${path}`);
-    return res.json() as Promise<T>;
-  };
-}
-
-async function getAzureToken(
-  tenantId: string,
-  clientId: string,
-  clientSecret: string,
-  scope: string,
-): Promise<string> {
-  const res = await fetch(
-    `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'client_credentials',
-        client_id: clientId,
-        client_secret: clientSecret,
-        scope,
-      }),
-    },
-  );
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as Record<string, string>;
-    throw new Error(body['error_description'] ?? `Azure AD auth failed (${res.status})`);
-  }
-  const data = await res.json() as { access_token: string };
-  return data.access_token;
-}
-
 // ─── POST /api/health/d365/scan ──────────────────────────────────────────────
+//
+// Runs the read-only Dataverse scan in core/d365 on the server, so the client
+// secret never reaches the browser and Azure AD / Dataverse CORS limits do not
+// apply. Graph is optional: without its permissions, dormant admins and MFA
+// are reported as not measured and the rest of the scan still runs.
 
 const d365ScanSchema = z.object({
   orgUrl: z.string().url('Org URL must be a valid URL'),
@@ -60,127 +27,146 @@ const d365ScanSchema = z.object({
 });
 
 router.post('/d365/scan', authMiddleware, zValidator('json', d365ScanSchema), async (c) => {
-  const { orgUrl, tenantId, clientId, clientSecret } = c.req.valid('json');
-  const baseUrl = orgUrl.replace(/\/$/, '');
-
-  // 1. Acquire Dataverse token
-  let accessToken: string;
   try {
-    accessToken = await getAzureToken(tenantId, clientId, clientSecret, `${baseUrl}/.default`);
+    const result = await runD365Scan(c.req.valid('json'));
+    const connection = { ...result.raw.connection, connectedAt: result.raw.connection.connectedAt.toISOString() };
+    return c.json({
+      connection,
+      payload: { ...result.raw, connection },
+      evidence: result.evidence,
+      notMeasured: result.notMeasured,
+    });
   } catch (e) {
-    return c.json({ error: (e as Error).message }, 401);
-  }
-
-  const apiGet = makeDataverseGetter(baseUrl, accessToken);
-
-  // 2. Fetch org identity + audit flag in one call
-  let orgName = '';
-  let orgId = '';
-  let auditLogEnabled: boolean | null = null;
-  try {
-    const whoAmI = await apiGet<{ OrganizationId: string }>('/api/data/v9.2/WhoAmI()');
-    orgId = whoAmI.OrganizationId;
-    // 'uniquename' does not exist in all Dataverse versions — use 'name' + 'isauditenabled'
-    const orgRecord = await apiGet<{ name: string; isauditenabled: boolean }>(
-      `/api/data/v9.2/organizations(${orgId})?$select=name,isauditenabled`,
-    );
-    orgName = orgRecord.name || '';
-    auditLogEnabled = typeof orgRecord.isauditenabled === 'boolean' ? orgRecord.isauditenabled : null;
-  } catch (e) {
+    if (e instanceof D365ApiError && e.service === 'auth') return c.json({ error: e.message }, 401);
     return c.json({ error: `Could not reach Dataverse: ${(e as Error).message}` }, 502);
   }
+});
 
-  // 3. Fetch all health dimensions in parallel.
-  // A failed query yields null, not an empty list, so the metrics it feeds are
-  // reported as "not measured" instead of scoring as a healthy zero.
-  const [entities, flows, users, adminStats] = await Promise.all([
-    apiGet<{ value: Array<{ IsCustomEntity: boolean; LogicalName: string }> }>(
-      '/api/data/v9.2/EntityDefinitions?$select=IsCustomEntity,LogicalName',
-    ).catch(() => null),
+// ─── Scan history and the CRM estate ─────────────────────────────────────────
+//
+// Developers push scans from the CLI (`vytal scan ... --push`). The app reads
+// the estate (every scanned org with its latest score and history) and each
+// scan in full. A push can ask for the AI diagnosis, which runs here so the
+// Anthropic key never leaves the server.
 
-    // Cloud flows (5) and desktop flows (6). Classic workflows, business rules,
-    // actions and business process flows (0–4) are not counted yet.
-    apiGet<{ value: Array<{ statecode: number; category: number }> }>(
-      '/api/data/v9.2/workflows?$select=statecode,category,name&$filter=category eq 5 or category eq 6',
-    ).catch(() => null),
+const MAX_SCAN_BYTES = 5 * 1024 * 1024;
+const scoreValue = z.number().int().min(0).max(100);
+const saveScanSchema = z.object({
+  platform: z.string().min(1).max(50),
+  orgName: z.string().max(200),
+  crmOrgId: z.string().max(200).optional(),
+  orgUrl: z.string().max(500).optional(),
+  overallScore: scoreValue.nullable(),
+  dimensionScores: z.record(z.string().max(50), scoreValue.nullable()),
+  issueCount: z.number().int().min(0),
+  criticalCount: z.number().int().min(0).default(0),
+  checksMeasured: z.number().int().min(0).optional(),
+  checksTotal: z.number().int().min(0).optional(),
+  source: z.enum(['cli', 'app']).default('app'),
+  /** The full stored scan (scored payload, evidence, diagnosis). */
+  result: z.object({ scored: z.record(z.unknown()) }).passthrough().optional(),
+  /** Generate the AI diagnosis on the server and store it with the scan. */
+  diagnose: z.boolean().default(false),
+});
 
-    apiGet<{ value: Array<{ isdisabled: boolean; accessmode: number; islicensed: boolean }> }>(
-      '/api/data/v9.2/systemusers?$select=isdisabled,accessmode,islicensed&$filter=accessmode ne 4',
-    ).catch(() => null),
+const summaryColumns = {
+  id: schema.scan_history.id,
+  platform: schema.scan_history.platform,
+  org_name: schema.scan_history.org_name,
+  crm_org_id: schema.scan_history.crm_org_id,
+  org_url: schema.scan_history.org_url,
+  overall_score: schema.scan_history.overall_score,
+  dimension_scores: schema.scan_history.dimension_scores,
+  issue_count: schema.scan_history.issue_count,
+  critical_count: schema.scan_history.critical_count,
+  checks_measured: schema.scan_history.checks_measured,
+  checks_total: schema.scan_history.checks_total,
+  source: schema.scan_history.source,
+  created_at: schema.scan_history.created_at,
+};
 
-    // System Administrator role members. Dormancy needs each admin's last
-    // sign-in, which Dataverse does not expose on systemuser; it has to come
-    // from Microsoft Graph signInActivity (Entra ID P1/P2), so it is not
-    // measured here.
-    apiGet<{ value: Array<{ roleid: string }> }>(
-      `/api/data/v9.2/roles?$select=roleid&$filter=name eq 'System Administrator'&$top=1`,
-    ).then(async (roleRes) => {
-      if (roleRes.value.length === 0) return { adminCount: null };
-      const roleId = roleRes.value[0].roleid;
-      const admins = await apiGet<{ value: Array<{ systemuserid: string }> }>(
-        `/api/data/v9.2/systemusers?$select=systemuserid&$filter=systemuserroles_association/any(r: r/roleid eq ${roleId}) and accessmode ne 4`,
-      );
-      return { adminCount: admins.value.length as number | null };
-    }).catch(() => ({ adminCount: null })),
-  ]);
+router.post('/scans', authMiddleware, bodyLimit({ maxSize: MAX_SCAN_BYTES, onError: (c) => c.json({ error: 'Scan is larger than 5 MB' }, 413) }),
+  zValidator('json', saveScanSchema), async (c) => {
+  const auth = c.get('auth');
+  const body = c.req.valid('json');
 
-  const customEntities = entities ? entities.value.filter(e => e.IsCustomEntity) : null;
-  const licensed = users ? users.value.filter(u => u.islicensed && !u.isdisabled).length : null;
+  const sameOrg = and(
+    eq(schema.scan_history.org_id, auth.orgId),
+    eq(schema.scan_history.platform, body.platform),
+    body.crmOrgId
+      ? eq(schema.scan_history.crm_org_id, body.crmOrgId)
+      : and(isNull(schema.scan_history.crm_org_id), eq(schema.scan_history.org_name, body.orgName)),
+  );
+  const [previous] = await db.select(summaryColumns).from(schema.scan_history).where(sameOrg)
+    .orderBy(desc(schema.scan_history.created_at)).limit(1);
 
-  const connection = {
-    id: orgId,
-    platform: 'dynamics365' as const,
-    orgName,
-    orgUrl: baseUrl,
-    connectedAt: new Date().toISOString(),
-  };
+  let result = body.result ?? null;
+  let diagnosisError: string | null = null;
+  if (body.diagnose && result) {
+    try {
+      const diagnosis = await generateHealthDiagnosis(diagnosisRequestFromScored(result.scored));
+      result = { ...result, diagnosis };
+    } catch (e) {
+      diagnosisError = (e as Error).message;
+    }
+  }
 
-  // null = not measured. Only fill a metric this route actually queried.
-  const payload = {
-    connection,
-    schema: {
-      totalEntities: entities ? entities.value.length : null,
-      customEntities: customEntities ? customEntities.length : null,
-      unusedEntities: null,
-      totalFields: null,
-      unusedFields: null,
-      deprecatedObjects: null,
-      namingViolations: null,
-    },
-    automation: {
-      totalFlows: flows ? flows.value.length : null,
-      activeFlows: flows ? flows.value.filter(f => f.statecode === 1).length : null,
-      inactiveFlows: flows ? flows.value.filter(f => f.statecode !== 1).length : null,
-      circularDependencies: null,
-      maxNestingDepth: null,
-      flowsWithoutErrorHandling: null,
-      deprecatedApiCalls: null,
-    },
-    dataQuality: {
-      totalRecordsSampled: null,
-      duplicateCount: null,
-      incompleteRequiredFields: null,
-      staleRecords30d: null,
-      staleRecords90d: null,
-    },
-    security: {
-      totalUsers: users ? users.value.length : null,
-      adminUsers: adminStats.adminCount,
-      dormantAdmins: null,
-      usersWithoutMFA: null,
-      rolesWithExcessivePrivilege: null,
-      auditLogEnabled,
-    },
-    adoption: {
-      monthlyActiveUsers: null,
-      totalLicensedUsers: licensed,
-      featureUtilisationPct: null,
-      automationsPerActiveUser: null,
-      recentCustomisations30d: null,
-    },
-  };
+  const [saved] = await db.insert(schema.scan_history).values({
+    org_id: auth.orgId,
+    platform: body.platform,
+    org_name: body.orgName,
+    crm_org_id: body.crmOrgId ?? null,
+    org_url: body.orgUrl ?? null,
+    overall_score: body.overallScore,
+    dimension_scores: body.dimensionScores,
+    issue_count: body.issueCount,
+    critical_count: body.criticalCount,
+    checks_measured: body.checksMeasured ?? null,
+    checks_total: body.checksTotal ?? null,
+    source: body.source,
+    result,
+  }).returning(summaryColumns);
 
-  return c.json({ connection, payload });
+  return c.json({ data: saved, previous: previous ?? null, diagnosisError }, 201);
+});
+
+const listScansSchema = z.object({
+  platform: z.string().max(50).optional(),
+  orgName: z.string().max(200).optional(),
+  crmOrgId: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+router.get('/scans', authMiddleware, zValidator('query', listScansSchema), async (c) => {
+  const auth = c.get('auth');
+  const { platform, orgName, crmOrgId, limit } = c.req.valid('query');
+  const filters = [eq(schema.scan_history.org_id, auth.orgId)];
+  if (platform) filters.push(eq(schema.scan_history.platform, platform));
+  if (orgName !== undefined) filters.push(eq(schema.scan_history.org_name, orgName));
+  if (crmOrgId) filters.push(eq(schema.scan_history.crm_org_id, crmOrgId));
+  const rows = await db.select(summaryColumns).from(schema.scan_history).where(and(...filters))
+    .orderBy(desc(schema.scan_history.created_at)).limit(limit);
+  return c.json({ data: rows });
+});
+
+const MAX_ESTATE_ROWS = 2000;
+
+router.get('/estate', authMiddleware, async (c) => {
+  const auth = c.get('auth');
+  const rows = await db.select(summaryColumns).from(schema.scan_history)
+    .where(eq(schema.scan_history.org_id, auth.orgId))
+    .orderBy(desc(schema.scan_history.created_at)).limit(MAX_ESTATE_ROWS);
+  return c.json({ data: buildEstate(rows) });
+});
+
+router.get('/scans/:id', authMiddleware, async (c) => {
+  const auth = c.get('auth');
+  const id = c.req.param('id');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ error: 'Not found' }, 404);
+  const [row] = await db.select().from(schema.scan_history)
+    .where(and(eq(schema.scan_history.id, id), eq(schema.scan_history.org_id, auth.orgId))).limit(1);
+  if (!row) return c.json({ error: 'Not found' }, 404);
+  return c.json({ data: row });
 });
 
 // ─── POST /api/health/diagnosis ──────────────────────────────────────────────

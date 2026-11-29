@@ -16,6 +16,10 @@ The health check tells you what is wrong with your CRM estate. The headless plat
 
 **No vendor lock-in. Your data stays in your own database.**
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20636033.svg)](https://doi.org/10.5281/zenodo.20636033)
+
+White paper: [Vytal: An Open-Source AI-Powered CRM Health Intelligence Platform](https://doi.org/10.5281/zenodo.20636033) (Zenodo). How the code compares with it: [docs/WHITEPAPER_PARITY.md](docs/WHITEPAPER_PARITY.md).
+
 - [Part 1: CRM health check](#part-1-crm-health-check)
 - [Part 2: Headless CRM platform](#part-2-headless-crm-platform)
 - [Roadmap](#roadmap)
@@ -27,15 +31,28 @@ The health check tells you what is wrong with your CRM estate. The headless plat
 
 Most CRM audits are manual, expensive and happen once a year. Vytal Scan runs a programmatic, read-only scan of an org and shows what it found, how it scored it, and what it could not measure.
 
+**Two audiences, two surfaces:**
+
+- **Developers use the CLI** to onboard CRM orgs and run scans. Credentials stay on their machine or in CI, and each scan is pushed to the Vytal API.
+- **Business and product people use the app.** Under **CRM Health** they see every scanned org, weakest first, with its trend, findings, AI recommendations and the evidence behind each value. The app never asks for CRM credentials.
+
 ## How a scan works
 
-| Step | What happens |
-|---|---|
-| 1. Connect | Sign in to Dynamics 365 from the app, or reuse your Salesforce CLI login. No Connected App needed for Salesforce. |
-| 2. Fetch | Read-only API calls pull schema, flows, users, security settings and deal stage history. |
-| 3. Score | A six-dimension penalty model gives a 0 to 100 score from the checks it could measure. The rest are listed as not measured. |
-| 4. Diagnose | Claude, called from the Vytal server, turns the scores into a prioritised action plan. |
-| 5. Evidence | Export a client report (HTML) and an evidence file (JSON). The Salesforce scan also writes the query behind every metric and sample record IDs per finding. |
+| Step | Where | What happens |
+|---|---|---|
+| 1. Log in | CLI | `npm run vytal -- login --api <url> --email <you>` saves a Vytal API token to `~/.vytal/config.json` (owner-only). |
+| 2. Scan | CLI | `npm run vytal -- scan salesforce --target-org <alias>` (reuses your Salesforce CLI login) or `scan d365 ...` (app registration). Read-only API calls pull schema, flows, users, security settings, records and deal stage history. |
+| 3. Score | CLI | A six-dimension penalty model gives a 0 to 100 score from the checks it could measure. The rest are listed as not measured. An evidence file (JSON) is written locally. |
+| 4. Push | CLI → API | `--push` sends the scored scan and its evidence to the API. The server asks Claude for a prioritised action plan and stores it with the scan. |
+| 5. Read | App | CRM Health shows the estate and each org's report, history and evidence, and exports a client report (HTML) or evidence (JSON). |
+
+Schedule step 2 with `--push` weekly (cron or CI) to build a trend. `VYTAL_API_URL` and `VYTAL_TOKEN` override the saved login for CI.
+
+### Try it without a backend
+
+In mock mode (`VITE_USE_MOCK=true`), CRM Health shows a demo estate: four mock CRM orgs (two Salesforce, two Dynamics 365) with two to six weekly scans each, as if a developer had onboarded them with the CLI.
+
+**Only the CRM data is mock; the results are not.** Each mock org is a description of raw CRM data: tables, publishers, cloud flow definitions, users and sign-ins, contacts and accounts, deal stage history. It is served through a mock `fetch` that answers the same Dataverse, Graph and Salesforce requests a real org would. The real `core/d365` and `core/salesforce` scans run against it in the browser, and the real scoring engine scores the results. Every value, issue, evidence line and "not measured" reason is what the code computes; `tests/demoEstate.test.ts` checks this. The AI diagnosis is not shown in the demo, because it is Claude's output at push time and demo mode calls no API. The mock orgs are in `src/lib/health/demo/`.
 
 ## Supported platforms
 
@@ -65,22 +82,44 @@ Weights apply to measured dimensions only and are renormalised. When process fit
 
 Checks a scan could not measure are reported as "not measured" and left out of the score. The overall score is weighted over the dimensions that were measured.
 
-## Dynamics 365 scan (in the app)
+## Dynamics 365 scan
 
-Pick **Dynamics 365 / Dataverse** on the Connect page and enter the org URL, tenant ID, client ID and client secret of an app registration that can read the org. The scan runs on the Vytal server (`POST /api/health/d365/scan`), so the secret is not used in the browser.
+```bash
+export D365_CLIENT_SECRET=...            # read from the environment only, never a flag
+npm run vytal -- scan d365 --org-url https://<org>.crm.dynamics.com \
+  --tenant-id <tenant-id> --client-id <app-id> --push
+```
 
-**What it measures today:** total and custom entities, cloud and desktop flows (active and inactive), users, licensed users, System Administrator role members, and whether auditing is on.
+`--org-url`, `--tenant-id` and `--client-id` can also come from `D365_ORG_URL`, `D365_TENANT_ID` and `D365_CLIENT_ID`. The scan code is in `core/d365/`. It only sends GET requests to Dataverse, and the evidence file records the request behind every metric. The same scan is also available to API clients as `POST /api/health/d365/scan`.
 
-**Not measured yet:** data quality, admin last sign-in (needs Microsoft Graph sign-in activity), field-level schema checks, flow nesting and error handling, and process fit. These show as "not measured".
+**Permissions the app registration needs:**
+- An application user in the environment with a security role that can read metadata, workflows, users, saved views, contacts, accounts and audit history.
+- Optional, for dormant admins and MFA: Microsoft Graph application permissions `User.Read.All`, `AuditLog.Read.All` and `UserAuthenticationMethod.Read.All`, with admin consent, and Entra ID P1 or P2. Without them those two checks show as "not measured" and the rest of the scan still runs.
+
+**What it measures today**
+
+| Area | Metrics | Source |
+|---|---|---|
+| Schema | Entities, custom entities, own custom entities with no records, naming violations (custom entities on a default publisher prefix such as `new_`, or on no declared publisher prefix; Microsoft entities left out), deprecated columns still used by active views | `EntityDefinitions`, `publishers`, `RetrieveTotalRecordCount`, `savedqueries` FetchXML, attribute `DeprecatedVersion` |
+| Automation | Cloud and desktop flows, active and inactive; flow loops (a flow writes a row that fires another flow's Dataverse trigger, found by depth-first search over the trigger graph); flows with no failure branch; deepest nesting | `workflows` and each cloud flow's `clientdata` definition |
+| Data quality | Up to 5,000 active contacts and 5,000 active accounts: duplicates (same email or name), records with a business-required column empty, records not modified in 30, 90 and 180 days | Entity attributes (`RequiredLevel`), `contacts`, `accounts` |
+| Security | Users, System Administrators in any business unit, auditing on or off, dormant admins (no sign-in for 90 days), users with no MFA method registered | `systemusers`, `organizations`, Graph `signInActivity` and `userRegistrationDetails` |
+| Adoption | Licensed users, licensed users who opened the CRM in the last 30 days, flows per active user | `systemusers`, `audits` (User Access via Web; needs user access auditing on) |
+
+**Not measured yet:** total and unused fields, Process Builder style deprecated automation (plugins and classic workflows), flows not run in 90 days, over-privileged roles, feature use, and process fit.
+
+The Dynamics 365 scan has been tested against a fake org in `tests/`, not yet against a live org.
 
 ## Salesforce scan (command line)
 
-The first Salesforce slice runs from the command line and reuses your Salesforce CLI login, so no Connected App is needed.
+The Salesforce scan reuses your Salesforce CLI login, so no Connected App is needed.
 
 ```bash
 sf org login web --alias my-org          # once, in your browser
-npm run scan -- salesforce --target-org my-org --out reports
+npm run vytal -- scan salesforce --target-org my-org --out reports --push
 ```
+
+Without `--push` the scan only writes the evidence file; push it later with `npm run vytal -- push <file>`.
 
 It prints a summary and writes `vytal-salesforce-<orgId>-<time>.json`: the scored result, the source query behind every metric, up to five sample record IDs per finding, and a list of what was not measured and why. The scan only sends GET requests and never changes the org. The file holds counts, setup names, stage names and record IDs, never record contents or the access token. Add `--json` to print the whole file instead of the summary.
 
@@ -111,20 +150,22 @@ The Salesforce scan has been tested against a fake org in `tests/`, not yet agai
 
 ## AI diagnosis
 
-After a scan, the dashboard asks the server for a diagnosis (`POST /api/health/diagnosis`). The server sends the scores and issues to Claude and returns a risk level, a summary and ranked recommendations. `ANTHROPIC_API_KEY` lives on the server only and never reaches the browser.
+When a scan is pushed (unless `--no-diagnose`), the server sends its scores and issues to Claude and stores the risk level, summary and ranked recommendations with the scan. The app shows them on the org's report. `ANTHROPIC_API_KEY` lives on the server only and never reaches the CLI or the browser. `POST /api/health/diagnosis` stays available for API clients.
 
 ## Exporting a client report
 
-After a scan, the dashboard has two export buttons:
+Each org's report in the app has two export buttons:
 
 - **Export report** downloads a self-contained HTML report: summary and score, check coverage, scores by area (process fit included), findings with suggested fixes, the AI recommendations (when ready), how the scan works, and an appendix of every measured value. Open it in a browser and print or save as PDF to share.
 - **Evidence (JSON)** downloads the same scan as data: measured values, scores, weights, issues and coverage.
 
-Both files are built in the browser from the scan on screen; nothing is uploaded.
+Both files are built in the browser from the stored scan; nothing more is uploaded.
 
 ## Adding a new CRM connector
 
-Implement `BaseAdapter` in `src/lib/adapters/base.ts`:
+New connectors belong in `core/<platform>/`, next to `core/salesforce/` and `core/d365/`: a read-only client, pure analysis functions with tests, and a scan that returns a `RawHealthPayload` plus evidence. Then add the platform to `cli/vytal.ts`.
+
+The older browser-side interface, `BaseAdapter` in `src/lib/adapters/base.ts`, is no longer used by the app:
 
 ```typescript
 export interface BaseAdapter {
@@ -172,7 +213,7 @@ cp .env.example .env          # VITE_USE_MOCK=true is already set
 npm run dev:frontend
 ```
 
-Open `http://localhost:5173`. You'll land on a pre-loaded workspace (Acme Corp) with sample contacts, deals, campaigns, tickets, sequences and knowledge base articles, all in memory.
+Open `http://localhost:5173`. You'll land on a pre-loaded workspace (Acme Corp) with a demo CRM estate under CRM Health (mock CRM data, scanned by the real code), plus sample captures and knowledge base articles, all in memory.
 
 ### Option 2: Full stack with Postgres
 
@@ -237,6 +278,10 @@ GET  /api/auth/me
 ```
 POST /api/health/d365/scan       { orgUrl, tenantId, clientId, clientSecret }
 POST /api/health/diagnosis       scores + issues → AI diagnosis
+POST /api/health/scans           push a scan (the CLI does this); { diagnose: true } adds the AI diagnosis
+GET  /api/health/scans           ?platform=&orgName=&crmOrgId=&limit=   (summaries)
+GET  /api/health/scans/:id       one scan in full: scored payload, evidence, diagnosis
+GET  /api/health/estate          every scanned org: latest scan and recent score history
 ```
 
 ### CRM resources
@@ -322,6 +367,7 @@ Run `npm run db:studio` to browse data in Drizzle Studio.
 
 ```
 vytal/
+├── core/d365/            # Dynamics 365 scan: Dataverse and Graph clients, analysis, scan
 ├── core/salesforce/      # Salesforce scan: client, scan, process fit
 ├── cli/vytal.ts          # `npm run scan` entry point
 ├── server/               # Headless REST API (Hono)
@@ -336,8 +382,9 @@ vytal/
 │   ├── lib/report/       # Client report (HTML) and evidence (JSON) export
 │   ├── lib/api/          # Typed API client and in-memory mock
 │   ├── hooks/            # Zustand stores
-│   └── pages/            # Connect, Dashboard, Sales, Marketing, Service, Knowledge, Captures, Integrations
-├── tests/                # node:test suites (scoring, process fit, scan, report)
+│   ├── lib/health/       # CRM Health estate, stored scans, and the demo (mock orgs, real scans)
+│   └── pages/            # health (estate, org report), Sales, Marketing, Service, Knowledge, Captures, Integrations
+├── tests/                # node:test suites (scoring, process fit, Salesforce and D365 scans, report)
 └── docs/index.html       # Project site (GitHub Pages)
 ```
 
@@ -352,8 +399,9 @@ vytal/
 | `npm run build:api` | Compile the API server |
 | `npm run type-check` | `tsc --noEmit` (frontend) |
 | `npm run type-check:api` | `tsc --noEmit` (server) |
-| `npm run type-check:cli` | Type-check the CLI, Salesforce scan and tests |
-| `npm run scan -- salesforce --target-org <alias>` | Read-only Salesforce health scan |
+| `npm run type-check:cli` | Type-check the CLI, `core/` scans and tests |
+| `npm run vytal -- <command>` | The Vytal CLI: `login`, `scan salesforce`, `scan d365`, `push`, `logout` (`--help` for options) |
+| `npm run scan -- salesforce --target-org <alias>` | Shortcut for `vytal scan` |
 | `npm test` | Run the tests (`node:test`, no live org needed) |
 | `npm run db:push` | Push the Drizzle schema to your database |
 | `npm run db:generate` | Generate migration files |
@@ -365,27 +413,35 @@ vytal/
 
 Planned, not built yet:
 
-- **Dynamics 365 depth:** data quality checks from Dataverse, admin last sign-in from Microsoft Graph, a full automation inventory, and process fit.
-- **Salesforce in the app:** a server route and dashboard for the scan, data quality checks, Workflow Rules, MFA, and Service (Case) process fit.
+- **Dynamics 365 depth:** a live-org test run, flows not run in 90 days, plugin and classic workflow inventory, and process fit.
+- **Salesforce depth:** data quality checks, Workflow Rules, MFA, and Service (Case) process fit.
 - **More CRMs:** HubSpot next, then the other planned adapters.
 - **Agent surface:** an MCP tool over the scan, reusing `core/`.
-- **Scan history:** trend lines and side-by-side comparison across orgs.
+- **Scan history:** scans are saved and the dashboard shows the change since the last scan; trend charts and side-by-side comparison across orgs are next.
 - **Finish the previews:** Channel Capture, and CIM (Customer Intelligence) on top of it.
 
 ---
 
 # Contributing
 
-PRs welcome. Highest-value contributions right now:
+PRs welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); questions go to [Discussions](https://github.com/hareev/vytal/discussions) (see [SUPPORT.md](SUPPORT.md)). Report security problems privately as described in [SECURITY.md](SECURITY.md), never in a public issue. Highest-value contributions right now:
 
-1. **Dynamics 365 checks:** data quality and automation metrics that are "not measured" today
+1. **Dynamics 365 checks:** the "not measured yet" list above, in `core/d365/`
 2. **Salesforce checks:** the "not measured yet" list above, in `core/salesforce/`
-3. **HubSpot adapter:** enable it on the Connect page and fill `fetchHealthPayload`
+3. **HubSpot connector:** a `core/hubspot/` scan and a `vytal scan hubspot` command
 4. **Zoho, SugarCRM, Pega, Freshsales, Pipedrive adapters:** manifests exist in `src/lib/adapters/index.ts`
 5. **Scoring rules:** add rules to `src/lib/scoring/engine.ts`, with tests in `tests/`
 6. **Sequence delivery:** email provider integrations for the sequence scheduler
 
 Open an issue before starting anything large.
+
+---
+
+# Citing Vytal
+
+Use GitHub's **Cite this repository** button (from [CITATION.cff](CITATION.cff)), or cite the white paper:
+
+> Vadivel, H. (2026). *Vytal: An Open-Source AI-Powered CRM Health Intelligence Platform* (v1.2). Zenodo. https://doi.org/10.5281/zenodo.20636033
 
 ---
 

@@ -13,9 +13,9 @@ import { AuthCallback } from '@/pages/AuthCallback'
 // Onboarding
 import { Onboarding } from '@/pages/onboarding/Onboarding'
 
-// App pages — health module (existing)
-import { Dashboard } from '@/pages/Dashboard'
-import { Connect } from '@/pages/Connect'
+// App pages — CRM health (read-only; orgs are onboarded and scanned from the CLI)
+import { Estate } from '@/pages/health/Estate'
+import { OrgReport } from '@/pages/health/OrgReport'
 
 // App pages — module API explorers
 import { Pipeline } from '@/pages/sales/Pipeline'
@@ -57,8 +57,9 @@ export default function App() {
         {/* Main app with sidebar layout */}
         <Route path="/app" element={<AppShell />}>
           <Route index element={<Navigate to="/app/health" replace />} />
-          <Route path="health" element={<Dashboard />} />
-          <Route path="health/connect" element={<Connect />} />
+          <Route path="health" element={<Estate />} />
+          <Route path="health/scans/:scanId" element={<OrgReport />} />
+          <Route path="health/connect" element={<Navigate to="/app/health" replace />} />
           <Route path="sales" element={<Pipeline />} />
           <Route path="marketing" element={<Marketing />} />
           <Route path="service" element={<Service />} />
@@ -73,7 +74,7 @@ export default function App() {
         </Route>
 
         {/* Legacy route compat */}
-        <Route path="/connect" element={<Navigate to="/app/health/connect" replace />} />
+        <Route path="/connect" element={<Navigate to="/app/health" replace />} />
         <Route path="/dashboard" element={<Navigate to="/app/health" replace />} />
 
         {/* 404 fallback */}

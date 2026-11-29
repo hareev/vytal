@@ -8,6 +8,7 @@ import {
   numeric,
   date,
   jsonb,
+  index,
 } from 'drizzle-orm/pg-core';
 
 // ---------------------------------------------------------------------------
@@ -254,7 +255,14 @@ export const ticket_messages = pgTable('ticket_messages', {
 });
 
 // ---------------------------------------------------------------------------
-// scan_history — stores each health scan result for trend tracking
+// scan_history — each health scan of a CRM org, for the estate view and trends
+//
+// Developers push scans from the CLI (`vytal scan ... --push`); the app reads
+// them. `crm_org_id` is the CRM's own org ID and identifies an org across
+// scans, since names can repeat (a sandbox often shares its name with prod).
+// `result` holds the full scan: scored payload, evidence, not-measured reasons
+// and the AI diagnosis. It holds counts, setup names and record IDs, never
+// record contents or credentials.
 // ---------------------------------------------------------------------------
 export const scan_history = pgTable('scan_history', {
   id: uuid('id').defaultRandom().primaryKey().notNull(),
@@ -263,11 +271,20 @@ export const scan_history = pgTable('scan_history', {
     .references(() => organizations.id, { onDelete: 'cascade' }),
   platform: text('platform').notNull(),
   org_name: text('org_name').notNull(),
-  overall_score: integer('overall_score').notNull(),
+  crm_org_id: text('crm_org_id'),
+  org_url: text('org_url'),
+  overall_score: integer('overall_score'),
   dimension_scores: jsonb('dimension_scores').notNull(),
   issue_count: integer('issue_count').notNull().default(0),
+  critical_count: integer('critical_count').notNull().default(0),
+  checks_measured: integer('checks_measured'),
+  checks_total: integer('checks_total'),
+  source: text('source').notNull().default('app'),
+  result: jsonb('result'),
   created_at: timestamp('created_at').defaultNow().notNull(),
-});
+}, (t) => ({
+  orgCrmIdx: index('scan_history_org_crm_idx').on(t.org_id, t.platform, t.crm_org_id, t.created_at),
+}));
 
 // ---------------------------------------------------------------------------
 // webhooks — outbound event subscriptions per org

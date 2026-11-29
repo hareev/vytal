@@ -8,7 +8,7 @@ function d365Payload(): RawHealthPayload {
     connection: { id: 'org1', platform: 'dynamics365', orgName: 'Contoso', orgUrl: 'https://contoso.crm.dynamics.com', connectedAt: new Date('2026-11-01') },
     schema: { totalEntities: 400, customEntities: 120, unusedEntities: 30, totalFields: 5000, unusedFields: null, deprecatedObjects: null, namingViolations: null },
     automation: { totalFlows: 80, activeFlows: 50, inactiveFlows: 30, circularDependencies: null, maxNestingDepth: null, flowsWithoutErrorHandling: null, deprecatedApiCalls: null },
-    dataQuality: { totalRecordsSampled: null, duplicateCount: null, incompleteRequiredFields: null, staleRecords30d: null, staleRecords90d: null },
+    dataQuality: { totalRecordsSampled: null, duplicateCount: null, incompleteRequiredFields: null, staleRecords30d: null, staleRecords90d: null, staleRecords180d: null },
     security: { totalUsers: 200, adminUsers: 25, dormantAdmins: null, usersWithoutMFA: null, rolesWithExcessivePrivilege: null, auditLogEnabled: false },
     adoption: { monthlyActiveUsers: null, totalLicensedUsers: 180, featureUtilisationPct: null, automationsPerActiveUser: null, recentCustomisations30d: null },
   }
@@ -61,4 +61,31 @@ test('Salesforce wording replaces Dynamics wording in issues', () => {
   const scored = scoreHealthPayload(raw)
   const text = JSON.stringify(scored.dimensions)
   assert.match(text, /Process Builder/)
+})
+
+test('MFA registration is scored when measured and skipped when not', () => {
+  const raw = d365Payload()
+  assert.ok(scoreHealthPayload(raw).dimensions.security.notMeasured.includes('MFA registration'))
+
+  raw.security.usersWithoutMFA = 60 // 30% of 200 users
+  const sec = scoreHealthPayload(raw).dimensions.security
+  const mfa = sec.issues.find(i => i.title === '60 users without MFA')
+  assert.ok(mfa)
+  assert.equal(mfa.severity, 'critical')
+
+  raw.security.usersWithoutMFA = 0
+  const clean = scoreHealthPayload(raw).dimensions.security
+  assert.ok(!clean.issues.some(i => /without MFA/.test(i.title)))
+  assert.ok(!clean.notMeasured.includes('MFA registration'))
+})
+
+test('records stale for 180 days are flagged above a quarter of the sample', () => {
+  const raw = d365Payload()
+  raw.dataQuality = { totalRecordsSampled: 1000, duplicateCount: 0, incompleteRequiredFields: 0, staleRecords30d: 600, staleRecords90d: 450, staleRecords180d: 400 }
+  const dq = scoreHealthPayload(raw).dimensions.dataQuality
+  assert.ok(dq.issues.some(i => i.title === '40% of sampled records not updated in 180 days'))
+  assert.equal(dq.score, 88)
+
+  raw.dataQuality.staleRecords180d = 200
+  assert.equal(scoreHealthPayload(raw).dimensions.dataQuality.score, 100)
 })

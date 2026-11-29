@@ -58,6 +58,7 @@ const METRIC_LABELS: { [D in keyof Omit<RawHealthPayload, 'connection'>]-?: Reco
     incompleteRequiredFields: 'Records with incomplete required fields (%)',
     staleRecords30d: 'Records not updated in 30 days',
     staleRecords90d: 'Records not updated in 90 days',
+    staleRecords180d: 'Records not updated in 180 days',
   },
   security: {
     totalUsers: 'Users',
@@ -135,6 +136,8 @@ export function buildHealthReportJson(
       }]
     })),
     measuredValues: stripConnection(scored.raw),
+    evidence: scored.scanEvidence?.evidence ?? null,
+    notMeasuredReasons: scored.scanEvidence?.notMeasured ?? null,
     aiDiagnosis: diagnosis ? {
       summary: diagnosis.summary,
       riskLevel: diagnosis.riskLevel,

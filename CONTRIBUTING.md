@@ -10,7 +10,9 @@ Thank you for helping build Vytal. This guide covers everything you need to make
 - For new features or architectural changes, **open an issue first** so we can align before you invest the time.
 - Check open issues and PRs to avoid duplicating work.
 
-All contributions must pass `npm run type-check` (zero errors) and follow the code style guidelines below.
+All contributions must pass the type-checks and tests (`npm run type-check`, `npm run type-check:api`, `npm run type-check:cli`, `npm test`), which CI runs on every pull request, and follow the code style guidelines below.
+
+Security problems are reported privately, not in issues: see [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -29,47 +31,33 @@ To work with the API server and a real database:
 ```bash
 # Set DATABASE_URL and JWT_SECRET in .env, then:
 npm run db:push              # push schema to Neon
-npm run dev:all              # frontend + API in parallel
+npm run dev                  # frontend + API in parallel
 ```
 
 ---
 
 ## What we need most
 
-### 1. CRM health adapters
+### 1. CRM connectors and health checks
 
-Each adapter maps a CRM platform's native APIs to the shared `RawHealthPayload` type.
+Vytal has two surfaces: developers onboard CRM orgs and run scans with the CLI, and the app shows the results. A connector is a read-only scan in `core/<platform>/` that turns a CRM's APIs into the shared `RawHealthPayload`, plus evidence for every value. `core/d365/` and `core/salesforce/` are the reference implementations.
 
-1. Create `src/lib/adapters/yourplatform.ts`
-2. Implement `BaseAdapter` from `src/lib/adapters/base.ts`
-3. Add a `static manifest: AdapterManifest` (defines the connect form fields)
-4. Register it in `src/lib/adapters/index.ts` — add to `ADAPTER_MANIFESTS` and the `createAdapter` factory
+1. **Client** (`core/<platform>/client.ts`): a small client that only sends GET requests, with `fetch` injectable so tests can use a fake org.
+2. **Analysis** (`core/<platform>/analysis.ts`, optional): pure functions for anything non-trivial (cycle detection, stage paths, duplicate matching), tested on fixtures.
+3. **Scan** (`core/<platform>/scan.ts`): fills `RawHealthPayload`. Record an evidence item (`metric`, `value`, `source`, optional `note` and `sampleIds`) for every measured value. If a request fails or a permission is missing, leave that metric `null` and add a `notMeasured` reason. Never send `0` or `false` as a stand-in for unknown: the engine would read it as healthy.
+4. **CLI**: add the platform to `cli/vytal.ts` (`vytal scan <platform>`). Read secrets from environment variables, never from flags.
+5. **Tests**: add a fake org in `tests/` that answers the requests your scan sends, and assert the payload, the evidence and the not-measured reasons. See `tests/d365.test.ts` and `tests/scan.test.ts`.
+6. **Demo** (optional): add a mock org in `src/lib/health/demo/` so demo mode shows the new platform. The demo runs your real scan against it.
 
-```typescript
-// Minimal adapter skeleton
-import type { BaseAdapter, AdapterManifest } from './base'
-import type { OrgConnection, RawHealthPayload } from '@/types/health'
+Rules for every scan:
 
-export class MyAdapter implements BaseAdapter {
-  readonly name = 'My CRM'
-  readonly platform = 'custom' as const   // or add to CRMPlatform union
+- Read only. No POST, PATCH or DELETE to the CRM.
+- Keep counts, setup names and record IDs. Never keep record contents, and never put tokens in URLs, logs or evidence.
+- One failed request leaves only its own metrics not measured; the rest of the scan carries on.
 
-  static manifest: AdapterManifest = {
-    platform: 'custom',
-    name: 'My CRM',
-    credentialFields: [
-      { key: 'apiUrl', label: 'API URL', type: 'url', required: true },
-      { key: 'apiKey', label: 'API Key', type: 'password', required: true },
-    ],
-  }
+To add a **check** to an existing platform, add the metric to the scan with evidence, and a rule in the scoring engine (below) if it should affect the score.
 
-  async connect(credentials: Record<string, string>): Promise<OrgConnection> { ... }
-  async validateConnection(): Promise<boolean> { ... }
-  async fetchHealthPayload(): Promise<RawHealthPayload> { ... }
-}
-```
-
-Priority targets: **Salesforce**, **HubSpot**.
+Priority targets: **HubSpot**, then the "not measured yet" lists for Dynamics 365 and Salesforce in the README.
 
 ### 2. Scoring rules
 
@@ -126,7 +114,9 @@ New pages go in `src/pages/<module>/`. Follow the existing conventions:
 
 Before submitting:
 
-- [ ] `npm run type-check` passes with zero errors
+- [ ] `npm run type-check`, `type-check:api` and `type-check:cli` pass with zero errors
+- [ ] `npm test` passes, and new scan logic or rules have tests against a fake org
+- [ ] No credentials, tokens, real org URLs or real record data in code, fixtures or screenshots
 - [ ] New files are in the correct directory (see architecture in README)
 - [ ] No `any` types or `@ts-ignore` suppressions
 - [ ] Mock data updated if you added a new entity type (`src/lib/api/mock.ts`)
@@ -137,13 +127,15 @@ Before submitting:
 
 ## Reporting bugs
 
-Open a GitHub issue and include:
+Open a [bug report](https://github.com/hareev/vytal/issues/new/choose) and include:
 
 - The platform / CRM adapter involved (if applicable)
 - What you expected to happen
 - What actually happened
 - Steps to reproduce
 - Any relevant error messages from the console
+
+Remove credentials, tokens and real org data before pasting anything. Security problems go by email, as described in [SECURITY.md](SECURITY.md).
 
 ---
 

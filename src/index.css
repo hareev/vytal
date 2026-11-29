@@ -101,3 +101,11 @@ a {
   color: inherit;
   text-decoration: none;
 }
+
+/* CRM health estate rows */
+.estate-row:hover { background: var(--bg-secondary) !important; }
+.estate-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 760px) {
+  .estate-row { grid-template-columns: 1fr 1fr !important; }
+  .report-wide { grid-column: auto !important; }
+}

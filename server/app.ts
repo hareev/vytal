@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { bodyLimit } from 'hono/body-limit';
 
 import authRoutes from './routes/auth.js';
 import healthRoutes from './routes/health.js';
@@ -29,6 +30,16 @@ app.use(
     credentials: true,
   }),
 );
+
+// Cap request bodies so an oversized payload cannot exhaust memory during
+// validation. Scan pushes from the CLI carry evidence and have their own,
+// larger limit on that route.
+const MAX_BODY_BYTES = 1024 * 1024;
+const defaultBodyLimit = bodyLimit({
+  maxSize: MAX_BODY_BYTES,
+  onError: (c) => c.json({ error: 'Request body is larger than 1 MB' }, 413),
+});
+app.use('/api/*', (c, next) => (c.req.path === '/api/health/scans' ? next() : defaultBodyLimit(c, next)));
 
 app.route('/api/auth', authRoutes);
 app.route('/api/health', healthRoutes);

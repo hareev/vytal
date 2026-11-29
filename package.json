@@ -1,9 +1,33 @@
 {
   "name": "vytal",
   "version": "0.3.0",
-  "description": "Open-source headless CRM with AI-powered health monitoring",
+  "description": "Open-source CRM health intelligence and headless CRM: read-only Dynamics 365 and Salesforce health scans with evidence, plus an API-first CRM",
   "author": "hareev",
   "license": "MIT",
+  "homepage": "https://hareev.github.io/vytal/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hareev/vytal.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hareev/vytal/issues",
+    "email": "hareev@gmail.com"
+  },
+  "keywords": [
+    "crm",
+    "crm-health",
+    "headless-crm",
+    "dynamics-365",
+    "dataverse",
+    "salesforce",
+    "health-check",
+    "process-fit",
+    "hono",
+    "react"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "scripts": {
     "dev": "concurrently \"vite\" \"node --env-file=.env --import tsx/esm --watch server/index.ts\"",
@@ -17,6 +41,7 @@
     "type-check:api": "tsc --noEmit -p tsconfig.server.json",
     "type-check:cli": "tsc -p tsconfig.cli.json",
     "scan": "tsx cli/vytal.ts",
+    "vytal": "tsx cli/vytal.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",

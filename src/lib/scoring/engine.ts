@@ -235,6 +235,15 @@ function scoreDataQuality(raw: RawHealthPayload): DimensionScore {
     return Math.min(incompletePct, 25)
   })
 
+  d.check('Stale records', [q.staleRecords180d, q.totalRecordsSampled] as const, (stale, sampled) => {
+    const staleRatio = stale / Math.max(sampled, 1)
+    if (staleRatio <= 0.25) return 0
+    d.add(issue('medium', 'dataQuality', `${Math.round(staleRatio * 100)}% of sampled records not updated in 180 days`,
+      `${stale} of ${sampled} sampled active records have not changed in six months. Stale records skew reports and send campaigns and service work to outdated contacts.`,
+      stale, 'Review records untouched for 180 days: deactivate those no longer relevant and set up a regular data review for the rest.'))
+    return Math.min(Math.round(staleRatio * 30), 20)
+  })
+
   return d.result()
 }
 
@@ -261,6 +270,17 @@ function scoreSecurity(raw: RawHealthPayload): DimensionScore {
       `${Math.round(adminRatio * 100)}% of users are admins. Principle of least privilege is not being enforced.`,
       admins, 'Create custom security roles scoped to actual job functions.'))
     return Math.min(Math.round(adminRatio * 50), 20)
+  })
+
+  d.check('MFA registration', [s.usersWithoutMFA, s.totalUsers] as const, (without, total) => {
+    if (without <= 0) return 0
+    const ratio = without / Math.max(total, 1)
+    d.add(issue(ratio > 0.2 ? 'critical' : 'high', 'security', `${without} users without MFA`,
+      `${Math.round(ratio * 100)}% of CRM users have no multi-factor authentication method registered. A single leaked password gives full access to their CRM data.`,
+      without, byPlatform(raw.connection.platform,
+        'Require MFA for all CRM users with an Entra ID Conditional Access policy, and follow up with users who have not registered a method.',
+        'Turn on "Multi-Factor Authentication for User Interface Logins" for all users, or enforce MFA through your identity provider.')))
+    return Math.min(5 + Math.round(ratio * 40), 25)
   })
 
   d.check('Audit logging', [s.auditLogEnabled] as const, (enabled) => {

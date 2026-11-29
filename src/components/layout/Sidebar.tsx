@@ -81,6 +81,12 @@ function IconSettings() {
 
 const NAV_ITEMS: NavItem[] = [
   {
+    label: 'CRM Health',
+    path: '/app/health',
+    icon: IconHealth,
+    module: 'health',
+  },
+  {
     label: 'Channel Capture',
     path: '/app/captures',
     icon: IconCapture,
@@ -91,12 +97,6 @@ const NAV_ITEMS: NavItem[] = [
     path: '/app/crm-validator',
     icon: IconCrmValidator,
     module: null,
-  },
-  {
-    label: 'Onboarding & Scan',
-    path: '/app/health',
-    icon: IconHealth,
-    module: 'health',
   },
   {
     label: 'Sales',
