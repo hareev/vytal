@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { EstateOrg, ScoredHealthPayload } from '@/types/health'
-import { fetchEstate, USE_DEMO_DATA } from '@/lib/health/estateApi'
+import { fetchEstate, isDemoMode } from '@/lib/health/estateApi'
 import {
   BandBadge, CliSteps, DemoBanner, SectionTitle, Sparkline, card, platformLabel, relativeTime, scoreBand,
 } from '@/components/health/shared'
@@ -47,7 +47,7 @@ export function Estate() {
         )}
       </div>
 
-      {USE_DEMO_DATA && <DemoBanner />}
+      {isDemoMode() && <DemoBanner />}
 
       {error && <div style={{ ...card, color: 'var(--danger-text)', fontSize: '13px', marginBottom: '16px' }}>Could not load the estate: {error}</div>}
 
