@@ -2,13 +2,27 @@ import type { EstateOrg, StoredScan } from '@/types/health'
 import { loadDemoEstate, loadDemoScan } from '@/lib/health/demo/demoEstate'
 
 // Read side of CRM health. Developers push scans from the CLI; the app only
-// reads them. In mock mode (VITE_USE_MOCK=true) the CRM data is mock, but the
-// results are real: the demo runs the actual scans and scoring engine over
-// mock orgs (see lib/health/demo).
+// reads them. In demo mode the CRM data is mock, but the results are real: the
+// demo runs the actual scans and scoring engine over mock orgs (see
+// lib/health/demo).
+//
+// Demo mode is on when the build sets VITE_USE_MOCK=true, or when the visitor
+// signed in with "Try demo" (useAuthStore stores vytal_demo_mode). The second
+// case matters in production: the demo user has no real account, so asking
+// the API for its estate fails.
 
-export const USE_DEMO_DATA =
+const MOCK_BUILD =
   typeof import.meta !== 'undefined' &&
   (import.meta as { env?: { VITE_USE_MOCK?: string } }).env?.VITE_USE_MOCK === 'true'
+
+export function isDemoMode(): boolean {
+  if (MOCK_BUILD) return true
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('vytal_demo_mode') === 'true'
+  } catch {
+    return false
+  }
+}
 
 const isLocalhost =
   typeof window !== 'undefined' &&
@@ -32,7 +46,7 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export async function fetchEstate(): Promise<EstateOrg[]> {
-  if (USE_DEMO_DATA) return loadDemoEstate()
+  if (isDemoMode()) return loadDemoEstate()
   return (await get<{ data: EstateOrg[] }>('/health/estate')).data
 }
 
@@ -43,7 +57,7 @@ export interface ScanDetail {
 }
 
 export async function fetchScan(id: string): Promise<ScanDetail> {
-  if (USE_DEMO_DATA) {
+  if (isDemoMode()) {
     const scan = await loadDemoScan(id)
     if (!scan) throw new Error('Scan not found')
     return { id, scan }

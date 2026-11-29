@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { EstateOrg, ScoredHealthPayload } from '@/types/health'
-import { fetchEstate, fetchScan, USE_DEMO_DATA, type ScanDetail } from '@/lib/health/estateApi'
+import { fetchEstate, fetchScan, isDemoMode, type ScanDetail } from '@/lib/health/estateApi'
 import { ScoreOverview } from '@/components/dashboard/ScoreOverview'
 import { IssueList } from '@/components/dashboard/IssueList'
 import { AIDiagnosisPanel, OrgSnapshot } from '@/components/dashboard/AIDiagnosisPanel'
@@ -87,7 +87,7 @@ export function OrgReport() {
         </div>
       </div>
 
-      {USE_DEMO_DATA && <DemoBanner />}
+      {isDemoMode() && <DemoBanner />}
 
       {!isLatest && (
         <div style={{ ...card, padding: '10px 14px', marginBottom: '16px', fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
