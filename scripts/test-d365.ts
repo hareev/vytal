@@ -144,3 +144,5 @@ for (const [path, label] of healthTests) {
 
 console.log('\n=== Done ===\n')
 console.log('Tip: set VERBOSE=1 to print full response bodies for passing tests.')
+
+export {}
