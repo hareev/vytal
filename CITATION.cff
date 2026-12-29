@@ -3,24 +3,23 @@ message: "If you use Vytal in your work, please cite the white paper below."
 type: software
 title: "Vytal"
 abstract: >-
-  Open-source CRM health intelligence and headless CRM platform. Read-only
-  scans of Dynamics 365 and Salesforce orgs, scored across six dimensions,
-  with evidence for every value and an AI-generated remediation plan.
+  Open-source application health checks. Read-only scans scored across six
+  dimensions, with evidence for every value, starting with CRMs: Dynamics 365
+  and Salesforce.
 authors:
   - family-names: Vadivel
     given-names: Hariprasad
-version: 0.3.0
+version: 0.4.0
 license: MIT
 repository-code: "https://github.com/hareev/vytal"
 url: "https://hareev.github.io/vytal/"
 keywords:
-  - CRM
+  - application health check
   - CRM health
-  - headless CRM
   - Dynamics 365
   - Salesforce
   - health scoring
-  - channel capture
+  - process fit
 preferred-citation:
   type: report
   title: "Vytal: An Open-Source AI-Powered CRM Health Intelligence Platform"
