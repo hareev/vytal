@@ -1,5 +1,5 @@
-import type { AIDiagnosis, Issue, IssueSeverity, RawHealthPayload, ScoredHealthPayload } from '@/types/health'
-import { DIMENSION_WEIGHTS } from '@/lib/scoring/engine'
+import type { AIDiagnosis, Issue, IssueSeverity, RawHealthPayload, ScoredHealthPayload } from '../types'
+import { DIMENSION_WEIGHTS } from '../scoring/engine'
 
 // ─── Client health report ─────────────────────────────────────────────────────
 //

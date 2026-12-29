@@ -1,5 +1,5 @@
 import type { BaseAdapter, AdapterManifest } from './base'
-import type { OrgConnection, RawHealthPayload } from '@/types/health'
+import type { OrgConnection, RawHealthPayload } from '../types'
 
 export class SalesforceAdapter implements BaseAdapter {
   readonly name = 'Salesforce'

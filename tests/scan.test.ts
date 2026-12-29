@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SalesforceClient, type FetchLike } from '../core/salesforce/client'
 import { scanSalesforceOrg } from '../core/salesforce/scan'
-import { scoreHealthPayload } from '../src/lib/scoring/engine'
+import { scoreHealthPayload } from '../core/scoring/engine'
 import { buildEvidenceFile, formatSummary, parseArgs } from '../cli/vytal'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
@@ -219,8 +219,7 @@ test('parses the scan command line', () => {
   assert.equal(a.targetOrg, 'acme')
   assert.equal(a.out, 'reports')
   assert.equal(a.json, true)
-  assert.equal(a.push, false)
-  assert.equal(a.diagnose, true)
+  assert.equal(a.report, false)
   assert.equal(parseArgs(['salesforce', '-o', 'x']).targetOrg, 'x')
   assert.equal(parseArgs(['salesforce', '--target-org=y']).targetOrg, 'y')
 })

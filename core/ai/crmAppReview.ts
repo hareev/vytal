@@ -1,5 +1,10 @@
 // ---------------------------------------------------------------------------
-// crmAnalyzer.ts — AI-powered CRM validation
+// crmAppReview.ts — AI review of a CRM application's repo or live URL
+//
+// Moved here from the retired API server (it was crmAnalyzer.ts, behind the
+// app's "CRM validator" page). Kept because it reviews an application rather
+// than running the CRM product, but it is not wired into the CLI yet and its
+// future is an open question for the maintainer.
 // ---------------------------------------------------------------------------
 
 export interface CrmAiReport {

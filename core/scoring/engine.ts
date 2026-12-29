@@ -1,4 +1,4 @@
-import type { RawHealthPayload, ScoredHealthPayload, DimensionScore, Issue, IssueSeverity, CRMPlatform } from '@/types/health'
+import type { RawHealthPayload, ScoredHealthPayload, DimensionScore, Issue, IssueSeverity, CRMPlatform } from '../types'
 
 // ─── Scoring engine ───────────────────────────────────────────────────────────
 //

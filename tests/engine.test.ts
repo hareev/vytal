@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scoreHealthPayload } from '../src/lib/scoring/engine'
-import type { RawHealthPayload } from '../src/types/health'
+import { scoreHealthPayload } from '../core/scoring/engine'
+import type { RawHealthPayload } from '../core/types'
 
 function d365Payload(): RawHealthPayload {
   return {

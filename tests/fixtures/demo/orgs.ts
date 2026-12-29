@@ -2,8 +2,8 @@
 //
 // Each org is described as the raw data a CRM would hold: tables, publishers,
 // flow definitions, users and sign-ins, records, deal stage history. Nothing
-// here is a metric or a score. The demo runs the real scans and the real
-// scoring engine over this data, so what the app shows is what the code
+// here is a metric or a score. Tests run the real scans and the real
+// scoring engine over this data, so every result is what the code
 // computes. `t` runs from 0 (oldest weekly scan) to 1 (latest).
 
 import type { MockD365Tenant, MockD365User } from './mockDataverse'

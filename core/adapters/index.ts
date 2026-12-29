@@ -2,7 +2,7 @@ import { D365Adapter } from './d365'
 import { SalesforceAdapter } from './salesforce'
 import { HubSpotAdapter } from './hubspot'
 import type { BaseAdapter, AdapterManifest } from './base'
-import type { OrgConnection } from '@/types/health'
+import type { OrgConnection } from '../types'
 
 export { D365Adapter, SalesforceAdapter, HubSpotAdapter }
 export type { BaseAdapter, AdapterManifest }

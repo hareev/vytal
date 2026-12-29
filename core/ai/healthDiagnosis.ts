@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
 // healthDiagnosis.ts — AI triage of a scored CRM health report
 //
-// Runs on the server so the Anthropic key never ships in the browser bundle.
-// Uses ANTHROPIC_API_KEY and optional ANTHROPIC_MODEL, like crmAnalyzer.ts.
+// Calls the Anthropic API with ANTHROPIC_API_KEY (and optional ANTHROPIC_MODEL).
+// Moved here from the retired API server. Not yet wired into the CLI: the
+// report builder already accepts its output (AIDiagnosis) if a caller adds it.
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod';

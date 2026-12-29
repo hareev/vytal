@@ -5,7 +5,7 @@
 // description of an org (tables, flows, users, records); every metric, issue
 // and evidence line comes from running the real scan against it.
 
-import type { FetchLike } from '../../../../core/d365/client'
+import type { FetchLike } from '../../../core/d365/client'
 
 export interface MockD365User {
   id: string

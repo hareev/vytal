@@ -1,13 +1,11 @@
-import type { RawHealthPayload, OrgConnection } from '@/types/health'
+import type { RawHealthPayload, OrgConnection } from '../types'
 
 /**
- * BaseAdapter — implement this interface to add a new CRM platform to Vytal.
- *
- * Steps:
- * 1. Create src/lib/adapters/yourplatform.ts
- * 2. Implement this interface
- * 3. Register in src/lib/adapters/index.ts
- * 4. Add connection UI in src/components/connectors/
+ * BaseAdapter — the earlier, browser-side adapter interface (moved from
+ * src/lib/adapters when the web app was retired). Nothing imports it today:
+ * the CLI uses the scanners in core/d365 and core/salesforce. It is kept for
+ * the HubSpot adapter, the only HubSpot health logic in the repo, until the
+ * maintainer decides whether to port it to a core scanner or drop it.
  */
 export interface BaseAdapter {
   /** Human-readable platform name shown in the UI */

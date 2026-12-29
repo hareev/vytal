@@ -4,7 +4,7 @@
 // (core/salesforce) sends, from a description of an org. Every metric, issue
 // and evidence line comes from running the real scan against it.
 
-import type { FetchLike } from '../../../../core/salesforce/client'
+import type { FetchLike } from '../../../core/salesforce/client'
 
 export interface MockSfOrg {
   orgId: string

@@ -11,7 +11,7 @@
 // scoring engine reports it as "not measured" instead of healthy, and the
 // reason goes into `notMeasured`.
 
-import type { RawHealthPayload, OrgConnection } from '../../src/types/health.js'
+import type { RawHealthPayload, OrgConnection } from '../types.js'
 import { DataverseClient, GraphClient, D365ApiError } from './client.js'
 import {
   analyseFlows, analyseNaming, analyseRecords, normaliseKey, viewColumns, webApiColumn,

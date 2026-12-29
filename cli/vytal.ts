@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 // ─── Vytal command line ──────────────────────────────────────────────────────
 //
-// The CLI is how developers onboard CRM orgs: it scans them (read-only) and
-// pushes the results to the Vytal API, where business and product people read
-// them in the app's CRM estate.
+// Scans an application (read-only), scores its health and writes an evidence
+// file, plus an optional HTML report. Everything stays on your machine.
 //
-//   npm run vytal -- login --api <url> --email <email>
-//   npm run vytal -- scan salesforce --target-org <alias> [--push]
-//   npm run vytal -- scan d365 --org-url <url> --tenant-id <id> --client-id <id> [--push]
-//   npm run vytal -- push <evidence-file.json>
+//   npm run vytal -- scan salesforce --target-org <alias> [--report]
+//   npm run vytal -- scan d365 --org-url <url> --tenant-id <id> --client-id <id> [--report]
+//   npm run vytal -- report <evidence-file.json>
 //
 // Salesforce reuses the Salesforce CLI login (`sf org login web`); the access
 // token is read from `sf org display`, kept in memory and never written out.
@@ -18,24 +16,32 @@
 
 import { execFile } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
-import { createInterface } from 'node:readline'
+import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { SalesforceClient } from '../core/salesforce/client'
 import { scanSalesforceOrg } from '../core/salesforce/scan'
 import { runD365Scan } from '../core/d365/run'
-import { scoreHealthPayload } from '../src/lib/scoring/engine'
-import type { RawHealthPayload, ScoredHealthPayload } from '../src/types/health'
-import {
-  DEFAULT_API_URL, clearConfig, loadConfig, login, pushScan, saveConfig, type EvidenceFile,
-} from './push'
+import { scoreHealthPayload } from '../core/scoring/engine'
+import { buildHealthReportHtml, reportFileName } from '../core/report/healthReport'
+import type { CRMPlatform, RawHealthPayload, ScoredHealthPayload } from '../core/types'
 
-export type { EvidenceFile } from './push'
-
-const VERSION = '0.2.0'
+const VERSION = '0.4.0'
 const run = promisify(execFile)
 
-type Command = 'scan' | 'push' | 'login' | 'logout'
+/** An evidence file as the CLI writes it, for any platform. */
+export interface EvidenceFile {
+  tool: 'vytal'
+  version: string
+  platform: CRMPlatform
+  org: { id: string; name: string; instanceUrl: string }
+  scannedAt: string
+  scored: ScoredHealthPayload
+  evidence: Array<{ metric: string; value: number | boolean | null; source: string; note?: string; sampleIds?: string[] }>
+  notMeasured: Array<{ metric: string; reason: string }>
+  extras: Record<string, unknown> | null
+}
+
+type Command = 'scan' | 'report'
 type Platform = 'salesforce' | 'dynamics365'
 
 export interface Args {
@@ -46,12 +52,9 @@ export interface Args {
   tenantId?: string
   clientId?: string
   file?: string
-  api?: string
-  email?: string
   out: string
   json: boolean
-  push: boolean
-  diagnose: boolean
+  report: boolean
   help: boolean
 }
 
@@ -61,7 +64,7 @@ const PLATFORM_ALIASES: Record<string, Platform> = {
 }
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = {}): Args {
-  const args: Args = { out: '.', json: false, push: false, diagnose: true, help: false }
+  const args: Args = { out: '.', json: false, report: false, help: false }
   const positional: string[] = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -71,14 +74,11 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = {}): Args {
     switch (flag) {
       case '--help': case '-h': args.help = true; break
       case '--json': args.json = true; break
-      case '--push': args.push = true; break
-      case '--no-diagnose': args.diagnose = false; break
+      case '--report': args.report = true; break
       case '--target-org': case '-o': args.targetOrg = take(); break
       case '--org-url': args.orgUrl = take(); break
       case '--tenant-id': args.tenantId = take(); break
       case '--client-id': args.clientId = take(); break
-      case '--api': args.api = take(); break
-      case '--email': args.email = take(); break
       case '--out': args.out = take() ?? '.'; break
       default:
         // An unknown flag shows the help rather than being read as a value.
@@ -87,7 +87,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = {}): Args {
     }
   }
   const first = positional[0]
-  if (first === 'login' || first === 'logout' || first === 'push' || first === 'scan') {
+  if (first === 'report' || first === 'scan') {
     args.command = first
     positional.shift()
   } else if (first && PLATFORM_ALIASES[first]) {
@@ -95,7 +95,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = {}): Args {
     args.command = 'scan'
   }
   if (args.command === 'scan') args.platform = positional[0] ? (PLATFORM_ALIASES[positional[0]] ?? positional[0]) : undefined
-  if (args.command === 'push') args.file = positional[0]
+  if (args.command === 'report') args.file = positional[0]
   // Dynamics 365 settings can come from the environment, like the secret.
   args.orgUrl ??= env.D365_ORG_URL
   args.tenantId ??= env.D365_TENANT_ID
@@ -103,17 +103,16 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = {}): Args {
   return args
 }
 
-const HELP = `Vytal ${VERSION}: onboard CRM orgs and scan their health
+const HELP = `Vytal ${VERSION}: open-source application health checks
 
-The CLI scans CRM orgs (read-only) and pushes the results to the Vytal API.
-Business and product people then read them in the app, under CRM health.
+Scans an application read-only, scores its health across six dimensions and
+writes the evidence behind every score. Today it scans Dynamics 365 and
+Salesforce. Nothing leaves your machine.
 
 Usage:
-  npm run vytal -- login --api <url> --email <email>
-  npm run vytal -- scan salesforce --target-org <alias> [--push] [--out <dir>] [--json]
-  npm run vytal -- scan d365 --org-url <url> --tenant-id <id> --client-id <id> [--push]
-  npm run vytal -- push <evidence-file.json>
-  npm run vytal -- logout
+  npm run vytal -- scan salesforce --target-org <alias> [--report] [--out <dir>] [--json]
+  npm run vytal -- scan d365 --org-url <url> --tenant-id <id> --client-id <id> [--report]
+  npm run vytal -- report <evidence-file.json> [--out <dir>]
 
 Scan options:
   -o, --target-org  Salesforce CLI alias or username. Log in first with:
@@ -122,20 +121,14 @@ Scan options:
   --tenant-id       Entra ID tenant (or D365_TENANT_ID)
   --client-id       App registration client ID (or D365_CLIENT_ID)
                     The client secret is read from D365_CLIENT_SECRET only.
-  --push            Send the result to the Vytal API after the scan.
-  --no-diagnose     With --push, skip the AI diagnosis.
-  --out             Folder for the evidence file (default: current folder).
+  --report          Also write a self-contained HTML health report.
+  --out             Folder for the evidence file and report (default: current folder).
   --json            Print the full result as JSON instead of a summary.
 
-Login:
-  --api             Vytal API URL including /api (default: ${DEFAULT_API_URL})
-  --email           Your Vytal account email. The password is read from
-                    VYTAL_PASSWORD or asked for. The token is saved to
-                    ~/.vytal/config.json (owner-only). VYTAL_API_URL and
-                    VYTAL_TOKEN override the saved values, e.g. in CI.
+The report command turns an existing evidence file into an HTML report.
 
-Scans are read-only. Evidence files and pushes hold counts, setup names,
-stage names and record IDs, never record contents or CRM credentials.`
+Scans are read-only. Evidence files and reports hold counts, setup names,
+stage names and record IDs, never record contents or credentials.`
 
 interface SfOrgDisplay {
   status: number
@@ -227,26 +220,18 @@ async function scanD365(args: Args, env: NodeJS.ProcessEnv) {
   return runD365Scan({ orgUrl: args.orgUrl, tenantId: args.tenantId, clientId: args.clientId, clientSecret: secret })
 }
 
-async function readPassword(prompt: string): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) })
-  // Echo the prompt but not the characters typed.
-  const out = rl as unknown as { _writeToOutput: (s: string) => void }
-  out._writeToOutput = (text: string) => { if (text.includes(prompt)) process.stdout.write(prompt) }
-  const answer = await new Promise<string>(r => rl.question(prompt, r))
-  rl.close()
-  process.stdout.write('\n')
-  return answer
-}
-
-async function push(file: EvidenceFile, args: Args, env: NodeJS.ProcessEnv): Promise<void> {
-  const config = await loadConfig(env)
-  if (!config) throw new Error('Not logged in to the Vytal API. Run: npm run vytal -- login --email <you@company.com>')
-  if (!args.json) console.error(`Pushing to ${config.apiUrl}${args.diagnose ? ' (with AI diagnosis)' : ''}...`)
-  const r = await pushScan(file, config, { diagnose: args.diagnose })
-  const score = file.scored.overallScore
-  const change = r.previousScore !== null && score !== null ? ` (${score - r.previousScore >= 0 ? '+' : ''}${score - r.previousScore} since the last scan)` : ''
-  console.error(`Pushed scan ${r.scanId}${change}. It now shows in the app under CRM health.`)
-  if (r.diagnosisError) console.error(`The AI diagnosis was not generated: ${r.diagnosisError}`)
+/** Write the HTML health report for an evidence file; returns its path. */
+export async function writeReport(file: EvidenceFile, outDir: string): Promise<string> {
+  // Dates are ISO strings after a JSON round trip; the report needs Dates.
+  const scored: ScoredHealthPayload = {
+    ...file.scored,
+    scannedAt: new Date(file.scored.scannedAt),
+    scanEvidence: file.scored.scanEvidence ?? { evidence: file.evidence, notMeasured: file.notMeasured },
+  }
+  const path = join(outDir, reportFileName(scored, 'html'))
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, buildHealthReportHtml(scored, null), 'utf8')
+  return path
 }
 
 async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
@@ -256,25 +241,11 @@ async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promi
     return args.help ? 0 : 1
   }
 
-  if (args.command === 'login') {
-    const apiUrl = (args.api ?? env.VYTAL_API_URL ?? DEFAULT_API_URL).replace(/\/$/, '')
-    if (!args.email) { console.error('Missing --email.'); return 1 }
-    const password = env.VYTAL_PASSWORD ?? await readPassword('Vytal password: ')
-    const token = await login(apiUrl, args.email, password)
-    const path = await saveConfig({ apiUrl, token, email: args.email }, env)
-    console.log(`Logged in to ${apiUrl} as ${args.email}. Token saved to ${path}.`)
-    return 0
-  }
-  if (args.command === 'logout') {
-    await clearConfig(env)
-    console.log('Logged out; the saved token was removed.')
-    return 0
-  }
-  if (args.command === 'push') {
-    if (!args.file) { console.error('Missing the evidence file. Example: npm run vytal -- push vytal-salesforce-....json'); return 1 }
+  if (args.command === 'report') {
+    if (!args.file) { console.error('Missing the evidence file. Example: npm run vytal -- report vytal-salesforce-....json'); return 1 }
     const file = JSON.parse(await readFile(resolve(args.file), 'utf8')) as EvidenceFile
     if (file.tool !== 'vytal' || !file.scored) { console.error(`${args.file} is not a Vytal evidence file.`); return 1 }
-    await push(file, args, env)
+    console.log(`Report written to ${await writeReport(file, resolve(args.out))}`)
     return 0
   }
 
@@ -303,13 +274,15 @@ async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promi
   const outPath = join(outDir, `vytal-${file.platform}-${safeId}-${stamp}.json`)
   await writeFile(outPath, JSON.stringify(file, null, 2) + '\n', 'utf8')
 
+  const reportPath = args.report ? await writeReport(file, outDir) : null
+
   if (args.json) console.log(JSON.stringify(file, null, 2))
   else {
     console.log(formatSummary(file))
     console.log('')
     console.log(`Evidence written to ${outPath}`)
+    if (reportPath) console.log(`Report written to ${reportPath}`)
   }
-  if (args.push) await push(file, args, env)
   return 0
 }
 
