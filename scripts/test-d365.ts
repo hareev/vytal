@@ -24,6 +24,12 @@ if (MISSING.length) {
 
 const BASE_URL = ORG_URL.replace(/\/$/, '')
 
+// The bearer token is sent to this URL, so refuse anything but https.
+if (!/^https:\/\/[^/@]+$/.test(BASE_URL)) {
+  console.error(`\nAPP_URL must be an https:// org URL with no path, e.g. https://yourorg.crm.dynamics.com\n`)
+  process.exit(1)
+}
+
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 async function getToken(): Promise<string> {
@@ -79,8 +85,10 @@ function check(label: string, result: { ok: boolean; status: number; body: unkno
     const body = result.body as Record<string, unknown>
     if (body && typeof body === 'object') {
       if ('value' in body && Array.isArray(body.value)) {
-        const sample = (body.value as unknown[]).slice(0, 2)
-        console.log(`   → ${(body.value as unknown[]).length} record(s). Sample: ${JSON.stringify(sample[0])}`)
+        // Column names only: record values stay out of terminals, logs and pasted output.
+        const first = (body.value as unknown[])[0]
+        const columns = first && typeof first === 'object' ? Object.keys(first).filter(k => !k.startsWith('@')).slice(0, 12).join(', ') : ''
+        console.log(`   → ${(body.value as unknown[]).length} record(s).${columns ? ` Columns: ${columns}` : ''}`)
       } else {
         const keys = Object.keys(body).filter(k => !k.startsWith('@'))
         const preview: Record<string, unknown> = {}

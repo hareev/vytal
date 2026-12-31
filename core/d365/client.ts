@@ -82,6 +82,8 @@ export class DataverseClient {
   /** GET a path under the Web API, e.g. `/WhoAmI()`, or a full nextLink URL. */
   async get<T>(pathOrUrl: string): Promise<T> {
     const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${this.orgUrl}${DATAVERSE_API}${pathOrUrl}`
+    // nextLink URLs come from the server; never send the token to another host.
+    if (!sameOrigin(url, this.orgUrl)) throw new D365ApiError(`Refusing to follow a link outside ${new URL(this.orgUrl).host}`, 0, 'dataverse')
     const res = await this.fetchFn(url, {
       method: 'GET',
       headers: {
@@ -128,6 +130,7 @@ export class GraphClient {
 
   async get<T>(pathOrUrl: string): Promise<T> {
     const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${GRAPH_BASE}${pathOrUrl}`
+    if (!sameOrigin(url, GRAPH_BASE)) throw new D365ApiError('Refusing to follow a link outside graph.microsoft.com', 0, 'graph')
     const res = await this.fetchFn(url, {
       method: 'GET',
       headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/json' },
@@ -172,6 +175,14 @@ export class GraphClient {
       }
     }
     return out
+  }
+}
+
+function sameOrigin(url: string, base: string): boolean {
+  try {
+    return new URL(url).origin === new URL(base).origin
+  } catch {
+    return false
   }
 }
 
