@@ -4,6 +4,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs, buildEvidenceFile, writeReport, type EvidenceFile } from '../cli/vytal'
+import { loadEvidenceFile } from '../core/evidence'
+import { buildHealthReportHtml } from '../core/report/healthReport'
 import { scoreHealthPayload } from '../core/scoring/engine'
 import type { RawHealthPayload } from '../core/types'
 
@@ -52,11 +54,15 @@ test('the evidence file carries the scan and its evidence, but no credentials', 
   assert.ok(!/"(clientSecret|client_secret|password|accessToken|access_token|token)"\s*:/i.test(JSON.stringify(file)), 'no credential fields')
 })
 
-test('writeReport turns an evidence file (after a JSON round trip) into an HTML report', async () => {
+test('an evidence file round-trips through loadEvidenceFile into an HTML report', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'vytal-cli-'))
   try {
-    const file = JSON.parse(JSON.stringify(sampleFile())) as EvidenceFile
-    const path = await writeReport(file, join(dir, 'nested'))
+    const original = sampleFile()
+    const { scored, diagnosis } = loadEvidenceFile(JSON.parse(JSON.stringify(original)))
+    assert.equal(scored.overallScore, original.scored.overallScore)
+    assert.equal(scored.scanEvidence?.evidence.length, 1)
+    assert.equal(diagnosis, null)
+    const path = await writeReport(scored, diagnosis, join(dir, 'nested'))
     assert.match(path, /vytal-health-report-contoso-\d{4}-\d{2}-\d{2}\.html$/)
     const html = await readFile(path, 'utf8')
     assert.match(html, /^<!DOCTYPE html>/i)
@@ -65,4 +71,41 @@ test('writeReport turns an evidence file (after a JSON round trip) into an HTML 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('a tampered evidence file cannot inject HTML into the report', () => {
+  const file = JSON.parse(JSON.stringify(sampleFile()))
+  // Scores and issues in the file are ignored: the report re-scores the measured values.
+  file.scored.overallScore = '<img src=x onerror=alert(1)>'
+  file.scored.dimensions.schema.issues = [{ id: 'x', severity: '"><script>alert(1)</script>', dimension: 'schema', title: '<script>alert(2)</script>', description: '' }]
+  file.scored.raw.connection.orgName = '<script>alert(3)</script>'
+  file.diagnosis = {
+    summary: '<script>alert(4)</script>', riskLevel: 'watch', generatedAt: '2026-12-01T00:00:00Z',
+    recommendations: [{ rank: 1, title: '<b onmouseover=alert(5)>x</b>', rationale: 'r', effort: 'low', impact: 'high', dimension: 'security' }],
+  }
+  const { scored, diagnosis } = loadEvidenceFile(file)
+  const html = buildHealthReportHtml(scored, diagnosis)
+  assert.doesNotMatch(html, /<script>alert|<img src=x|<b onmouseover/)
+  assert.match(html, /&lt;script&gt;alert\(3\)/)
+  assert.match(html, /&lt;script&gt;alert\(4\)/)
+
+  // Measured values must be numbers, flags booleans, the platform a known one.
+  const bad = JSON.parse(JSON.stringify(sampleFile()))
+  bad.scored.raw.schema.totalEntities = '<svg onload=alert(1)>'
+  assert.throws(() => loadEvidenceFile(bad), /schema\.totalEntities/)
+  const badPlatform = JSON.parse(JSON.stringify(sampleFile()))
+  badPlatform.scored.raw.connection.platform = 'evil'
+  assert.throws(() => loadEvidenceFile(badPlatform), /platform/)
+  const badDiagnosis = JSON.parse(JSON.stringify(sampleFile()))
+  badDiagnosis.diagnosis = { summary: 'x', riskLevel: 'meh', recommendations: [], generatedAt: 'now' }
+  assert.throws(() => loadEvidenceFile(badDiagnosis))
+})
+
+test('parses --diagnose and the hubspot platform', () => {
+  const a = parseArgs(['scan', 'hubspot', '--diagnose', '--report'])
+  assert.equal(a.platform, 'hubspot')
+  assert.equal(a.diagnose, true)
+  assert.equal(parseArgs(['scan', 'hs']).platform, 'hubspot')
+  assert.equal(parseArgs(['report', 'f.json', '--diagnose']).diagnose, true)
+  assert.equal(parseArgs(['scan', 'salesforce']).diagnose, false)
 })
