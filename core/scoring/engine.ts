@@ -116,8 +116,10 @@ class Dimension {
 // titles and remediation hints must name the platform's own features.
 // Dynamics 365 wording is the default and is unchanged.
 
-function byPlatform(platform: CRMPlatform, dynamics: string, salesforce: string): string {
-  return platform === 'salesforce' ? salesforce : dynamics
+function byPlatform(platform: CRMPlatform, dynamics: string, salesforce: string, hubspot?: string): string {
+  if (platform === 'salesforce') return salesforce
+  if (platform === 'hubspot' && hubspot !== undefined) return hubspot
+  return dynamics
 }
 
 // ─── Schema hygiene ───────────────────────────────────────────────────────────
@@ -141,7 +143,8 @@ function scoreSchema(raw: RawHealthPayload): DimensionScore {
       'Unused entities bloat the schema, slow solution imports, and confuse developers.',
       unused, byPlatform(raw.connection.platform,
         'Run a solution usage analysis and remove entities with no records, flows, or form references.',
-        'Check each object with no records for references in flows, Apex and layouts (Where is this used?), then archive or delete it.')))
+        'Check each object with no records for references in flows, Apex and layouts (Where is this used?), then archive or delete it.',
+        'Check each custom object with no records for associations, workflows and reports that use it, then delete it.')))
     return Math.min(unused * 2, 20)
   })
 
@@ -266,9 +269,13 @@ function scoreSecurity(raw: RawHealthPayload): DimensionScore {
     if (adminRatio <= 0.1 || admins <= 3) return 0
     d.add(issue('high', 'security', byPlatform(raw.connection.platform,
         `${admins} users with System Administrator role`,
-        `${admins} users with Modify All Data or Customize Application`),
+        `${admins} users with Modify All Data or Customize Application`,
+        `${admins} super admins`),
       `${Math.round(adminRatio * 100)}% of users are admins. Principle of least privilege is not being enforced.`,
-      admins, 'Create custom security roles scoped to actual job functions.'))
+      admins, byPlatform(raw.connection.platform,
+        'Create custom security roles scoped to actual job functions.',
+        'Create custom security roles scoped to actual job functions.',
+        'Remove super admin from users who do not need it and give them permission sets scoped to their job.')))
     return Math.min(Math.round(adminRatio * 50), 20)
   })
 

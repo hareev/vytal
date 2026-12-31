@@ -11,7 +11,7 @@ export interface OrgConnection {
   lastScannedAt?: Date
 }
 
-// ─── Raw payload — adapters produce this ─────────────────────────────────────
+// ─── Raw payload — scanners produce this ─────────────────────────────────────
 //
 // Every metric is `Measured<T>`: the real value, or `null` when the adapter did
 // not (or could not) measure it. Never send 0 or false as a stand-in for
