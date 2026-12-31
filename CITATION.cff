@@ -4,8 +4,8 @@ type: software
 title: "Vytal"
 abstract: >-
   Open-source application health checks. Read-only scans scored across six
-  dimensions, with evidence for every value, starting with CRMs: Dynamics 365
-  and Salesforce.
+  dimensions, with evidence for every value, starting with CRMs: Dynamics 365,
+  Salesforce and HubSpot.
 authors:
   - family-names: Vadivel
     given-names: Hariprasad

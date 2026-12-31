@@ -1,15 +1,15 @@
 # Vytal: open-source application health checks
 
-> Find out how healthy the applications you already run really are, with the evidence behind every score. It starts with CRMs: Dynamics 365 and Salesforce.
+> Find out how healthy the applications you already run really are, with the evidence behind every score. It starts with CRMs: Dynamics 365, Salesforce and HubSpot.
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-green)
 
-Vytal is a command-line health check. It runs a **read-only** scan of an application, scores it from 0 to 100 across six dimensions, and writes an evidence file that records the API request behind every value. Anything it can't measure is reported as *not measured*, never counted as healthy. An optional HTML report turns the scan into something you can hand to a client or a steering group.
+Vytal is a command-line health check. It runs a **read-only** scan of an application, scores it from 0 to 100 across six dimensions, and writes an evidence file that records the API request behind every value. Anything it can't measure is reported as *not measured*, never counted as healthy. An optional HTML report turns the scan into something you can hand to a client or a steering group, and an optional AI diagnosis adds a risk level and ranked next steps.
 
 - **Read-only.** Scans send only GET requests and change nothing.
-- **Local.** Credentials stay on your machine or in your CI. Results are files you own; there is no hosted service.
+- **Local.** Credentials stay on your machine or in your CI. Results are files you own; there is no hosted service. The only thing that ever leaves your machine is the opt-in `--diagnose` request, which carries scores and issue text, nothing that identifies the org or its records.
 - **Evidence first.** Every metric names its source query, with sample record IDs for findings.
 - **Extensible.** Each application is a scanner in `core/<app>/` that feeds a shared scoring engine and report. CRMs come first; the same structure takes other applications.
 
@@ -22,6 +22,8 @@ Website: https://hareev.github.io/vytal/
 - [Six health dimensions](#six-health-dimensions)
 - [Dynamics 365 scan](#dynamics-365-scan)
 - [Salesforce scan](#salesforce-scan)
+- [HubSpot scan](#hubspot-scan)
+- [AI diagnosis](#ai-diagnosis)
 - [Reports and evidence files](#reports-and-evidence-files)
 - [Add a new scanner](#add-a-new-scanner)
 - [Project layout](#project-layout)
@@ -56,7 +58,14 @@ npm run vytal -- scan d365 --org-url https://<org>.crm.dynamics.com \
   --tenant-id <tenant-id> --client-id <app-id> --out reports --report
 ```
 
-Each scan prints a summary, writes `vytal-<platform>-<orgId>-<time>.json`, and with `--report` writes a self-contained HTML report next to it. Schedule the same command weekly (cron or CI) and keep the files to build a history.
+Scan a HubSpot account (private app token):
+
+```bash
+export HUBSPOT_ACCESS_TOKEN=...          # read from the environment only, never a flag
+npm run vytal -- scan hubspot --out reports --report
+```
+
+Each scan prints a summary, writes `vytal-<platform>-<orgId>-<time>.json`, and with `--report` writes a self-contained HTML report next to it. Add `--diagnose` for an AI diagnosis (see [AI diagnosis](#ai-diagnosis)). Schedule the same command weekly (cron or CI) and keep the files to build a history.
 
 ## Supported applications
 
@@ -64,7 +73,7 @@ Each scan prints a summary, writes `vytal-<platform>-<orgId>-<time>.json`, and w
 |---|---|
 | Dynamics 365 / Dataverse | ✅ Scanner (`core/d365`) |
 | Salesforce | ✅ Scanner (`core/salesforce`) |
-| HubSpot | 🔜 Planned; an earlier adapter exists in `core/adapters/hubspot.ts` |
+| HubSpot | ✅ Scanner (`core/hubspot`) |
 | Zoho CRM, SugarCRM, Pega, Freshsales, Pipedrive | 📋 Planned |
 | Other business applications | 📋 Welcome: see [Add a new scanner](#add-a-new-scanner) |
 
@@ -145,12 +154,52 @@ Salesforce Labs' Org Check stays the benchmark for metadata hygiene; Vytal focus
 
 The Salesforce scan has been tested against mock orgs in `tests/`, not yet against a live org.
 
+## HubSpot scan
+
+```bash
+export HUBSPOT_ACCESS_TOKEN=pat-...
+npm run vytal -- scan hubspot --out reports
+```
+
+Create a [private app](https://developers.hubspot.com/docs/api/private-apps) in the account and give it read-only scopes. The token goes in the `Authorization` header only, never in a URL, and is read from `HUBSPOT_ACCESS_TOKEN` only. The scan code is in `core/hubspot/`.
+
+**Scopes the private app needs** (a missing scope only leaves its own metrics as "not measured"): `crm.schemas.contacts.read`, `crm.schemas.companies.read`, `crm.schemas.deals.read`, `tickets` (for ticket properties), `crm.objects.contacts.read`, `crm.objects.companies.read`, `crm.schemas.custom.read` and `crm.objects.custom.read` (custom objects, Enterprise only), `automation` (workflows) and `settings.users.read`.
+
+**What it measures today**
+
+| Area | Metrics | Source |
+|---|---|---|
+| Schema | Properties on contacts, companies, deals and tickets; custom properties whose internal name is not snake_case; custom objects; custom objects with no records | `GET /crm/v3/properties/{object}`, `GET /crm/v3/schemas`, `GET /crm/v3/objects/{objectTypeId}?limit=1` |
+| Automation | Workflows, enabled and disabled (all pages) | `GET /automation/v4/flows` |
+| Data quality | Up to 5,000 contacts and 5,000 companies: duplicates (same email or name; same domain or name), records not modified in 30, 90 and 180 days | `GET /crm/v3/objects/{contacts,companies}` |
+| Security | Users, super admins | `GET /settings/v3/users` |
+| Adoption | Users in the account | `GET /settings/v3/users` |
+
+**Not measured, and why:** unused properties (the API has no usage data), required-field completeness (HubSpot has no object-level required properties), dormant admins and monthly active users (the users API does not return last sign-in), MFA (not exposed through the API), audit logging, roles, feature use and process fit (not checked yet).
+
+The HubSpot scan has been tested against a mock account in `tests/`, not yet against a live account.
+
+## AI diagnosis
+
+Add `--diagnose` to `scan`, or to `report` for an existing evidence file:
+
+```bash
+ant auth login                           # or: export ANTHROPIC_API_KEY=...
+npm run vytal -- scan salesforce --target-org my-org --report --diagnose
+```
+
+Vytal sends the scores, check coverage and the titles and descriptions of the findings to Claude (`claude-opus-5-5` by default; set `VYTAL_AI_MODEL` to change it) and gets back a risk level, a short summary and three to five recommendations, quick wins first. They are printed, saved in the evidence file and shown in the HTML report. **No records, record IDs, setup names, org name or org URL are sent.** The prompt tells the model that a check that was not measured is unknown, not healthy.
+
+This is the only step that sends anything off your machine, and it is off unless you pass `--diagnose`. It uses your own Anthropic account and is billed to it. If the call fails, the scan and report are still written without a diagnosis. The code is in `core/ai/healthDiagnosis.ts`.
+
 ## Reports and evidence files
 
 - **Evidence file (JSON)**, always written: the scored result, the source query behind every metric, up to five sample record IDs per finding, platform extras (such as Salesforce limits), and a list of what was not measured and why.
-- **HTML report**, with `--report` or later with `npm run vytal -- report <evidence-file.json> --out <dir>`: summary and score, check coverage, scores by area, findings with suggested fixes, how the scan works, and an appendix of every measured value. Open it in a browser and print or save as PDF to share. It is built by `core/report/healthReport.ts`.
+- **HTML report**, with `--report` or later with `npm run vytal -- report <evidence-file.json> --out <dir>`: summary and score, check coverage, scores by area, findings with suggested fixes, the AI diagnosis (when there is one), how the scan works, and an appendix of every measured value. Open it in a browser and print or save as PDF to share. It is built by `core/report/healthReport.ts`.
 
 Both files hold counts, setup names, stage names and record IDs, never record contents or credentials.
+
+The `report` command treats an evidence file as untrusted, since it may come from someone else. It validates the file, re-scores the measured values with the current engine (so every score, finding and fix in the report comes from Vytal's code, not the file) and escapes all text it shows.
 
 ## Add a new scanner
 
@@ -181,11 +230,12 @@ vytal/
 ├── core/
 │   ├── d365/               # Dynamics 365 / Dataverse scanner (client, analysis, scan, run)
 │   ├── salesforce/         # Salesforce scanner (client, process fit, scan)
+│   ├── hubspot/            # HubSpot scanner (client, scan)
 │   ├── scoring/engine.ts   # Six-dimension scoring engine
 │   ├── report/             # HTML and JSON health report builders
 │   ├── types.ts            # RawHealthPayload, ScoredHealthPayload, issues
-│   ├── ai/                 # AI diagnosis and app review (Anthropic API; not wired into the CLI yet)
-│   └── adapters/           # Earlier adapter interface and HubSpot adapter (unused; see CHANGELOG)
+│   ├── evidence.ts         # Validates and re-scores an evidence file for `vytal report`
+│   └── ai/                 # AI diagnosis (--diagnose) and the CRM app review (not wired in)
 ├── tests/                  # node:test suites; fixtures/ holds mock orgs
 ├── scripts/test-d365.ts    # Dynamics 365 connectivity check
 └── docs/index.html         # GitHub Pages site
@@ -203,8 +253,8 @@ Planned, not built yet:
 
 - **Dynamics 365 depth:** a live-org test run, flows not run in 90 days, plugin and classic workflow inventory, and process fit.
 - **Salesforce depth:** data quality checks, Workflow Rules, MFA, and Service (Case) process fit.
-- **More applications:** HubSpot next, then other CRMs and business applications.
-- **AI diagnosis in the CLI:** a prioritised action plan from `core/ai/healthDiagnosis.ts`, opt-in with your own API key.
+- **HubSpot depth:** deal stage history for process fit, and seat types for adoption.
+- **More applications:** other CRMs and business applications.
 - **Agent surface:** an MCP tool over the scanners in `core/`.
 - **Comparing scans:** the change between two evidence files.
 
@@ -214,7 +264,7 @@ PRs welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); questions go to [Dis
 
 1. **Dynamics 365 checks:** the "not measured yet" list above, in `core/d365/`
 2. **Salesforce checks:** the "not measured yet" list above, in `core/salesforce/`
-3. **HubSpot scanner:** a `core/hubspot/` scan and a `vytal scan hubspot` command
+3. **HubSpot checks:** the "not measured" list above, in `core/hubspot/`
 4. **Scanners for other applications**, following [Add a new scanner](#add-a-new-scanner)
 5. **Scoring rules:** add rules to `core/scoring/engine.ts`, with tests in `tests/`
 

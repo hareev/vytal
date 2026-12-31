@@ -51,7 +51,7 @@ Rules for every scan:
 
 To add a **check** to an existing platform, add the metric to the scan with evidence, and a rule in the scoring engine (below) if it should affect the score.
 
-Priority targets: **HubSpot**, then the "not measured yet" lists for Dynamics 365 and Salesforce in the README.
+Priority targets: the "not measured yet" lists for Dynamics 365, Salesforce and HubSpot in the README, then new applications.
 
 ### 2. Scoring rules
 

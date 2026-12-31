@@ -28,6 +28,8 @@ Vytal adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **HubSpot scanner** (`core/hubspot/`, `npm run vytal -- scan hubspot`), ported from the earlier browser adapter. Reads properties and naming, custom objects and empty ones, workflows (all pages), a sample of up to 5,000 contacts and 5,000 companies for duplicates and staleness, and users and super admins, with a private app token from `HUBSPOT_ACCESS_TOKEN`. The port fixes the adapter's mistakes: the token was put in a URL, "unused fields" was really a definition's last edit date, a failed custom-object read counted as zero, every admin looked dormant because the users API returns no last sign-in, and only the first page of each list was read.
+- **`--diagnose`** on `scan` and `report`: an opt-in AI diagnosis (risk level, summary, ranked recommendations) through the official Anthropic SDK, with `claude-opus-5-5` by default (`VYTAL_AI_MODEL` overrides it), structured output and the server-side refusal fallback. It sends scores, coverage and finding text only; the org name, URL, IDs and records are not sent. The diagnosis is saved in the evidence file and shown in the report.
 - `npm run vytal -- scan ... --report` writes a self-contained HTML health report next to the evidence file
 - `npm run vytal -- report <evidence-file.json>` builds the HTML report from an existing evidence file
 - README section "Add a new scanner"
@@ -35,12 +37,23 @@ Vytal adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The health engine moved out of the web app and API server into `core/`: `core/types.ts`, `core/scoring/engine.ts`, `core/report/healthReport.ts`, and `core/ai/` (AI diagnosis and app review, not yet wired into the CLI)
-- The earlier adapter interface and its HubSpot adapter moved to `core/adapters/` (unused for now)
+- The earlier browser adapter interface (`src/lib/adapters`) is removed. Its Dynamics 365 and Salesforce adapters were superseded by the scanners in `core/`, and its HubSpot adapter is now `core/hubspot/`.
+- `vytal report` validates the evidence file and re-scores the measured values with the current engine instead of trusting the scores stored in the file
+- Engine findings use HubSpot's own terms (super admins) for HubSpot scans
 - The demo mock orgs moved to `tests/fixtures/demo/`; `tests/demoOrgs.test.ts` still runs the real scanners and scoring against them
 - One `tsconfig.json` covers `cli/`, `core/`, `tests/` and `scripts/`; scripts are `vytal`, `scan`, `type-check` and `test`
 - CI type-checks, runs the tests and runs the CLI help, instead of building the web app
 - README, the GitHub Pages site, `package.json`, `CITATION.cff`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` and the issue and PR templates describe an application health-check tool
 - `.env.example` lists only the Dynamics 365 scan settings
+
+### Security
+
+- `vytal report` could build a report from a crafted evidence file whose numeric fields held HTML. Evidence files are now validated, re-scored and every value in the report is escaped.
+- The Dataverse and Graph clients followed `@odata.nextLink` URLs to any host, sending the bearer token with them. They now refuse links outside the org URL or graph.microsoft.com.
+- The Salesforce client appended server-supplied `nextRecordsUrl` values to the instance URL without checking them, so a value such as `@host/...` could redirect the request and token. Paths must now start with a single `/`.
+- The Dynamics 365 org URL must be `https://` with no path or credentials, so the token is never sent in clear text. The Salesforce instance URL from the Salesforce CLI must also be `https://`, and an org alias starting with `-` is rejected so it cannot be read as an `sf` flag.
+- The HubSpot token is no longer put in a request URL (the old adapter called `/oauth/v1/access-tokens/<token>`).
+- `zod` upgraded from 3 to 4, which clears the high-severity advisory (GHSA-mrhx-c7xc-m3w5) that `npm audit` reported.
 
 ### Unreleased work after 0.3.1
 

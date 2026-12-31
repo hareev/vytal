@@ -46,7 +46,7 @@ In scope:
 
 Out of scope:
 
-- vulnerabilities in a CRM platform itself (report those to Microsoft or Salesforce)
+- vulnerabilities in a scanned platform itself (report those to Microsoft, Salesforce or HubSpot)
 - issues that need a compromised machine, CI runner or CRM admin account
 - the mock orgs in `tests/`, which hold no real data
 - versions before 0.4.0 that included the hosted web app and API, which are no longer maintained
@@ -58,6 +58,8 @@ These are design commitments; a way to break any of them is a vulnerability wort
 
 - **Scans are read-only.** Dataverse and Salesforce calls are GET only. Microsoft Graph reads use GET, plus `/$batch` carrying GET requests only.
 - **Credentials stay with the person running the scan.** The CLI reads the Salesforce token from the Salesforce CLI and the Dynamics 365 client secret from the `D365_CLIENT_SECRET` environment variable, never from a flag. Neither is written to disk or sent anywhere but the application being scanned.
-- **Nothing is uploaded.** There is no Vytal service; evidence files and reports are written locally.
+- **Nothing is uploaded by default.** There is no Vytal service; evidence files and reports are written locally. The opt-in `--diagnose` flag sends scores, check coverage and finding titles and descriptions to the Anthropic API, never record contents, record IDs, setup names, the org name or its URL.
+- **Tokens only go where they belong.** The HubSpot token is read from `HUBSPOT_ACCESS_TOKEN` and sent in the `Authorization` header only, never in a URL. Clients refuse to follow a paging link or path to another host, the Dynamics 365 org URL must be `https://`, and the Salesforce instance URL from the Salesforce CLI must be `https://`.
+- **Evidence files are untrusted input to `vytal report`.** It validates the file, re-scores the measured values and escapes all text, so a crafted file cannot inject script into a report.
 - **Evidence files and reports hold no record contents.** They carry counts, setup names, stage names and record IDs.
-- **The Anthropic API key**, if you use the modules in `core/ai/`, is read from the environment. The AI diagnosis prompt carries scores and issue titles, never record contents.
+- **Anthropic credentials** for `--diagnose` are read by the Anthropic SDK from `ANTHROPIC_API_KEY` or an `ant auth login` profile; Vytal never stores them.

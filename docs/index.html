@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vytal — Open-source application health checks</title>
-  <meta name="description" content="Vytal is an open-source, read-only health check for the applications you run, starting with CRMs: Dynamics 365 and Salesforce. Six-dimension scores with the evidence behind every value." />
+  <meta name="description" content="Vytal is an open-source, read-only health check for the applications you run, starting with CRMs: Dynamics 365, Salesforce and HubSpot. Six-dimension scores with the evidence behind every value." />
   <meta property="og:title" content="Vytal — Open-source application health checks" />
-  <meta property="og:description" content="Read-only health scans for Dynamics 365, Salesforce and, by design, any application. Scored across six dimensions, with evidence for every value and nothing counted as healthy that wasn't measured." />
+  <meta property="og:description" content="Read-only health scans for Dynamics 365, Salesforce, HubSpot and, by design, any application. Scored across six dimensions, with evidence for every value and nothing counted as healthy that wasn't measured." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <style>
@@ -538,7 +538,7 @@
       <p class="hero-sub">
         Vytal is an open-source health check for business applications. It runs a read-only
         scan, scores what it finds across six dimensions and shows the evidence behind every value.
-        It starts with CRMs (Dynamics 365 and Salesforce) and is built to take more.
+        It starts with CRMs (Dynamics 365, Salesforce and HubSpot) and is built to take more.
       </p>
 
       <div class="hero-actions">
@@ -558,7 +558,7 @@
           <div class="stat-label">Scoring dimensions</div>
         </div>
         <div class="stat-item">
-          <div class="stat-number">2</div>
+          <div class="stat-number">3</div>
           <div class="stat-label">Applications scanned today</div>
         </div>
         <div class="stat-item">
@@ -637,7 +637,8 @@
           <h2>A full-body scan, from your own machine</h2>
           <p>Vytal is a command-line tool. It runs a programmatic, read-only scan of an application
              and shows what it found, how it scored it, and what it could not measure.
-             Credentials stay with you; results are files you own.</p>
+             Credentials stay with you; results are files you own.
+             Nothing leaves your machine unless you ask for an AI diagnosis.</p>
 
           <ul class="pipeline-list">
             <li class="pipeline-step">
@@ -665,7 +666,7 @@
               <span class="step-num">4</span>
               <div class="step-body">
                 <strong>Report</strong>
-                <span>With <code>--report</code>, a self-contained HTML report with findings and suggested fixes, ready to print or share</span>
+                <span>With <code>--report</code>, a self-contained HTML report with findings and suggested fixes, ready to print or share. Add <code>--diagnose</code> and Claude ranks the next steps from the scores and findings alone: no records, names or URLs are sent.</span>
               </div>
             </li>
             <li class="pipeline-step">
@@ -681,6 +682,9 @@
             <div style="color:var(--text-dim);"># Salesforce</div>
             <div>sf org login web --alias my-org</div>
             <div>npm run vytal -- scan salesforce --target-org my-org --report</div>
+            <div style="color:var(--text-dim);margin-top:0.5rem;"># HubSpot</div>
+            <div>export HUBSPOT_ACCESS_TOKEN=...</div>
+            <div>npm run vytal -- scan hubspot --report --diagnose</div>
             <div style="color:var(--text-dim);margin-top:0.5rem;"># Dynamics 365</div>
             <div>export D365_CLIENT_SECRET=...</div>
             <div>npm run vytal -- scan d365 --org-url https://&lt;org&gt;.crm.dynamics.com \</div>
@@ -864,9 +868,9 @@
           <div class="compat-logo" style="background:rgba(255,122,0,0.12);border:1px solid rgba(255,122,0,0.2);color:#fb923c;font-size:0.9rem;">Hub</div>
           <div>
             <div class="compat-name">HubSpot</div>
-            <div class="compat-desc">CRM API v3 scanner. Properties, workflows, teams, and engagement data.</div>
+            <div class="compat-desc">Read-only scan with a private app token. Properties and naming, custom objects, workflows, sampled contact and company duplicates and staleness, users and super admins.</div>
           </div>
-          <span class="compat-status status-planned">Planned</span>
+          <span class="compat-status status-live">Live</span>
         </div>
 
         <div class="compat-card fade-in fade-in-delay-4">
@@ -939,7 +943,7 @@
         <span class="label">Extensible</span>
         <h2>Add a scanner</h2>
         <p>The scoring engine and the report don't know which application they are looking at.
-           A new application is a scanner in <code>core/&lt;app&gt;/</code>, built like the Dynamics 365 and Salesforce ones.</p>
+           A new application is a scanner in <code>core/&lt;app&gt;/</code>, built like the Dynamics 365, Salesforce and HubSpot ones.</p>
       </div>
       <ul class="pipeline-list fade-in" style="max-width:760px;margin:0 auto;">
         <li class="pipeline-step">
