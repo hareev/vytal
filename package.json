@@ -1,7 +1,7 @@
 {
   "name": "vytal",
   "version": "0.4.0",
-  "description": "Open-source application health checks. Read-only scans that score an application's health with the evidence behind every score, starting with CRMs: Dynamics 365 and Salesforce.",
+  "description": "Open-source application health checks. Read-only scans that score an application's health with the evidence behind every score, starting with CRMs: Dynamics 365, Salesforce and HubSpot.",
   "author": "hareev",
   "license": "MIT",
   "homepage": "https://hareev.github.io/vytal/",
@@ -21,6 +21,7 @@
     "dynamics-365",
     "dataverse",
     "salesforce",
+    "hubspot",
     "power-platform",
     "technical-debt",
     "audit",
@@ -38,7 +39,8 @@
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "zod": "^3.23.8"
+    "@anthropic-ai/sdk": "^1.25.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
