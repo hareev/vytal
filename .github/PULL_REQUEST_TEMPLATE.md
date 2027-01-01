@@ -4,11 +4,11 @@
 
 ## How it was tested
 
-<!-- Commands you ran, fake orgs or fixtures you added, screenshots for UI changes. -->
+<!-- Commands you ran, fake orgs or fixtures you added, report screenshots if the report changed. -->
 
 ## Checklist
 
-- [ ] `npm run type-check`, `npm run type-check:api` and `npm run type-check:cli` pass
+- [ ] `npm run type-check` passes
 - [ ] `npm test` passes, and new logic has tests (scans and rules are tested against fake orgs in `tests/`)
 - [ ] Scans stay read-only, and anything a scan cannot read is reported as not measured, never healthy
 - [ ] No credentials, tokens, real org URLs or real record data in code, fixtures, screenshots or logs

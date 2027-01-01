@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { analyseFlows, analyseNaming, analyseRecords, viewColumns, normaliseKey, type FlowDef } from '../core/d365/analysis'
 import { DataverseClient, GraphClient, type FetchLike } from '../core/d365/client'
 import { scanD365Org } from '../core/d365/scan'
-import { scoreHealthPayload } from '../src/lib/scoring/engine'
+import { scoreHealthPayload } from '../core/scoring/engine'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86400000).toISOString()

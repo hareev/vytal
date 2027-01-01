@@ -68,6 +68,9 @@ export class SalesforceClient {
 
   /** GET a path under the instance, e.g. `/services/data/v62.0/limits`. */
   async get<T>(path: string): Promise<T> {
+    // Paths (including nextRecordsUrl from the server) must stay on the instance:
+    // a value like "@host/..." would otherwise move the request, and the token, elsewhere.
+    if (!path.startsWith('/') || path.startsWith('//')) throw new SalesforceApiError('Refusing a request outside the Salesforce instance', 0)
     const res = await this.fetchFn(`${this.instanceUrl}${path}`, {
       method: 'GET',
       headers: {

@@ -11,7 +11,7 @@
 // so the scoring engine reports it as "not measured" instead of healthy, and
 // the reason goes into `notMeasured`.
 
-import type { RawHealthPayload, OrgConnection } from '../../src/types/health'
+import type { RawHealthPayload, OrgConnection } from '../types'
 import { SalesforceClient, SalesforceApiError } from './client'
 import { analyseProcessFit, type StageDef } from './processFit'
 

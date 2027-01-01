@@ -46,6 +46,5 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Fails on critical advisories. High and moderate ones are listed in the
-      # log; the remaining high one (zod) needs the v3 to v4 upgrade.
-      - run: npm audit --omit=dev --audit-level=critical
+      # Fails on high and critical advisories in runtime dependencies.
+      - run: npm audit --omit=dev --audit-level=high

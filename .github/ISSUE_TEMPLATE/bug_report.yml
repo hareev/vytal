@@ -5,21 +5,19 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Please remove CRM credentials, tokens, org URLs and record data from anything you paste.
+        Thanks for reporting. Please remove credentials, tokens, org URLs and record data from anything you paste.
         Security problems go by email instead, see SECURITY.md.
   - type: dropdown
     id: area
     attributes:
       label: Area
       options:
-        - CLI (vytal login / scan / push)
+        - CLI (vytal scan / report)
         - Dynamics 365 scan
         - Salesforce scan
         - Scoring or issues
-        - CRM Health pages in the app
-        - Headless CRM API (contacts, deals, tickets, ...)
-        - Other app pages
-        - Docs
+        - HTML or JSON report
+        - Docs or website
     validations:
       required: true
   - type: textarea
@@ -48,11 +46,11 @@ body:
     id: version
     attributes:
       label: Version or commit
-      placeholder: "0.3.0, or a commit hash from main"
+      placeholder: "0.4.0, or a commit hash from main"
     validations:
       required: true
   - type: input
     id: environment
     attributes:
       label: Environment
-      placeholder: "Node 20.x, macOS 15 / Ubuntu 24.04 / Windows 11, mock mode or real API"
+      placeholder: "Node 20.x, macOS 15 / Ubuntu 24.04 / Windows 11"

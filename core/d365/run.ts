@@ -20,6 +20,16 @@ export async function runD365Scan(
 ): Promise<D365ScanResult> {
   const fetchFn = opts.fetch ?? (globalThis.fetch as unknown as FetchLike)
   const orgUrl = creds.orgUrl.replace(/\/$/, '')
+  // The bearer token goes to this URL, so it must be HTTPS and a bare origin.
+  let parsed: URL
+  try {
+    parsed = new URL(orgUrl)
+  } catch {
+    throw new Error(`Not a valid Dynamics 365 org URL: ${orgUrl}`)
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || (parsed.pathname !== '/' && parsed.pathname !== '')) {
+    throw new Error('The Dynamics 365 org URL must be an https:// address with no path, e.g. https://contoso.crm.dynamics.com')
+  }
   const base = { tenantId: creds.tenantId, clientId: creds.clientId, clientSecret: creds.clientSecret }
 
   // A failed Dataverse sign-in is an error: there is nothing to scan.

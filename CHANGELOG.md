@@ -9,7 +9,59 @@ Vytal adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [0.4.0] — 2026-12-29
+
+**Breaking.** Vytal is now only an open-source application health-check tool: a CLI plus a library of read-only scanners in `core/`. The headless CRM, its web app, API server, database and login are removed. It starts with CRMs (Dynamics 365 and Salesforce) and is built so other applications can get a scanner. Minor bump (0.3 → 0.4) because the project is pre-1.0 and the scanner and evidence-file formats may still change.
+
+### Removed
+
+- The React web app (`src/`, `index.html`, `public/`, Vite), including CRM Health, Sales, Marketing, Service, Knowledge Base, Channel Capture, the CRM validator, onboarding and the demo estate
+- The Hono API server (`server/`) and the Vercel entry (`api/[[...route]].ts`, `vercel.json`)
+- The Drizzle / Neon database layer (`server/db/`, `drizzle.config.ts`, `db:*` scripts)
+- Login and authentication (JWT, bcrypt, OAuth callbacks) and `LOGIN_AUTH_CONFIG.md`
+- `Dockerfile`, `Dockerfile.dev`, `docker-compose.yml` and `.dockerignore`, which only built and ran the app and API
+- CLI commands and flags that talked to the hosted API: `login`, `logout`, `push`, `--push`, `--no-diagnose`, and `~/.vytal/config.json`
+- Dependencies no longer used: React, React Router, Recharts, Zustand, Vite, Hono, Drizzle, Neon, jose, bcryptjs, concurrently, ESLint and their types
+- Links to the hosted web app; the project home is now the GitHub repository and https://hareev.github.io/vytal/
+- The white paper citation (README, `CITATION.cff` preferred citation, site links); it described the earlier hosted CRM product
+- Planned Zoho CRM, SugarCRM, Pega, Freshsales and Pipedrive scanners from the README, site and issue template, and their unused platform ids in `core/types.ts`; evidence files naming them are now rejected
+
 ### Added
+
+- **HubSpot scanner** (`core/hubspot/`, `npm run vytal -- scan hubspot`), ported from the earlier browser adapter. Reads properties and naming, custom objects and empty ones, workflows (all pages), a sample of up to 5,000 contacts and 5,000 companies for duplicates and staleness, and users and super admins, with a private app token from `HUBSPOT_ACCESS_TOKEN`. The port fixes the adapter's mistakes: the token was put in a URL, "unused fields" was really a definition's last edit date, a failed custom-object read counted as zero, every admin looked dormant because the users API returns no last sign-in, and only the first page of each list was read.
+- **`--diagnose`** on `scan` and `report`: an opt-in AI diagnosis (risk level, summary, ranked recommendations) through the official Anthropic SDK, with `claude-opus-5-5` by default (`VYTAL_AI_MODEL` overrides it), structured output and the server-side refusal fallback. It sends scores, coverage and finding text only; the org name, URL, IDs and records are not sent. The diagnosis is saved in the evidence file and shown in the report.
+- `npm run vytal -- scan ... --report` writes a self-contained HTML health report next to the evidence file
+- `npm run vytal -- report <evidence-file.json>` builds the HTML report from an existing evidence file
+- README section "Add a new scanner"
+
+### Changed
+
+- The health engine moved out of the web app and API server into `core/`: `core/types.ts`, `core/scoring/engine.ts`, `core/report/healthReport.ts`, and `core/ai/` (AI diagnosis and app review, not yet wired into the CLI)
+- The earlier browser adapter interface (`src/lib/adapters`) is removed. Its Dynamics 365 and Salesforce adapters were superseded by the scanners in `core/`, and its HubSpot adapter is now `core/hubspot/`.
+- `vytal report` validates the evidence file and re-scores the measured values with the current engine instead of trusting the scores stored in the file
+- Engine findings use HubSpot's own terms (super admins) for HubSpot scans
+- The demo mock orgs moved to `tests/fixtures/demo/`; `tests/demoOrgs.test.ts` still runs the real scanners and scoring against them
+- One `tsconfig.json` covers `cli/`, `core/`, `tests/` and `scripts/`; scripts are `vytal`, `scan`, `type-check` and `test`
+- CI type-checks, runs the tests and runs the CLI help, instead of building the web app
+- README, the GitHub Pages site, `package.json`, `CITATION.cff`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` and the issue and PR templates describe an application health-check tool
+- `.env.example` lists only the Dynamics 365 scan settings
+
+### Security
+
+- `vytal report` could build a report from a crafted evidence file whose numeric fields held HTML. Evidence files are now validated, re-scored and every value in the report is escaped.
+- The Dataverse and Graph clients followed `@odata.nextLink` URLs to any host, sending the bearer token with them. They now refuse links outside the org URL or graph.microsoft.com.
+- The Salesforce client appended server-supplied `nextRecordsUrl` values to the instance URL without checking them, so a value such as `@host/...` could redirect the request and token. Paths must now start with a single `/`.
+- The Dynamics 365 org URL must be `https://` with no path or credentials, so the token is never sent in clear text. The Salesforce instance URL from the Salesforce CLI must also be `https://`, and an org alias starting with `-` is rejected so it cannot be read as an `sf` flag.
+- The HubSpot token is no longer put in a request URL (the old adapter called `/oauth/v1/access-tokens/<token>`).
+- `zod` upgraded from 3 to 4, which clears the high-severity advisory (GHSA-mrhx-c7xc-m3w5) that `npm audit` reported.
+
+### Unreleased work after 0.3.1
+
+The entries below were developed after 0.3.1 and never released on their own. The scanner, CLI and project-file work ships in 0.4.0; the parts about the web app, API, database and push were removed before release.
+
+#### Added
 
 - **Dynamics 365 scan in `core/d365/`** (server route `POST /api/health/d365/scan`), with an evidence trail per metric. It covers checks the white paper describes:
   - naming violations against solution publisher prefixes
@@ -34,23 +86,16 @@ Vytal adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Security workflow: gitleaks over the full history, dependency review on pull requests, and `npm audit` (fails on critical)
 - `package.json` metadata: homepage, repository, bugs, keywords and `engines` (Node 20+)
 
-### Changed
+#### Changed
 
 - `CONTRIBUTING.md` describes connectors as read-only `core/<platform>/` scans with a CLI command, instead of browser adapters
 - Code of conduct reports go privately by email instead of in a public issue
 
-### Security
+#### Security
 
 - Every API request body is capped at 1 MB (scan pushes at 5 MB), so oversized payloads cannot exhaust memory during validation
 - Updated `hono` to 4.13.23, `react-router-dom` to 6.30.6 and `@hono/node-server` to 1.19.19. Still open, needing major upgrades: `zod` 3 → 4 and `react-router-dom` 6 → 7
 - Stopped tracking `.DS_Store` files
-
-### Planned
-
-- Org comparison view (side-by-side health scores across multiple orgs)
-- Sequence email delivery provider integrations (SendGrid, Resend, Postmark)
-- Public customer knowledge portal (unauthenticated read-only view)
-- Scan history trend lines in Dashboard
 
 ---
 

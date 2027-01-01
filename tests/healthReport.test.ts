@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scoreHealthPayload, DIMENSION_WEIGHTS } from '../src/lib/scoring/engine'
-import { buildHealthReportHtml, buildHealthReportJson } from '../src/lib/report/healthReport'
-import type { RawHealthPayload } from '../src/types/health'
+import { scoreHealthPayload, DIMENSION_WEIGHTS } from '../core/scoring/engine'
+import { buildHealthReportHtml, buildHealthReportJson } from '../core/report/healthReport'
+import type { RawHealthPayload } from '../core/types'
 
 function payload(platform: 'dynamics365' | 'salesforce', withProcessFit: boolean): RawHealthPayload {
   const n = null
