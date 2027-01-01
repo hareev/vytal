@@ -7,8 +7,8 @@ body:
     attributes:
       label: What are you proposing?
       options:
-        - A new check for an existing platform (Dynamics 365 or Salesforce)
-        - A new CRM to scan (HubSpot, Zoho, SugarCRM, Pega, Freshsales, Pipedrive, other)
+        - A new check for an existing platform (Dynamics 365, Salesforce or HubSpot)
+        - A new CRM to scan
         - Another kind of application to scan
     validations:
       required: true

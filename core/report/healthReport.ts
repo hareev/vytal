@@ -25,12 +25,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   dynamics365: 'Dynamics 365',
   salesforce: 'Salesforce',
   hubspot: 'HubSpot',
-  zoho: 'Zoho CRM',
-  sugarcrm: 'SugarCRM',
-  pega: 'Pega',
-  freshsales: 'Freshsales',
-  pipedrive: 'Pipedrive',
-  custom: 'Custom CRM',
+  custom: 'Custom application',
 }
 
 const METRIC_LABELS: { [D in keyof Omit<RawHealthPayload, 'connection'>]-?: Record<keyof NonNullable<RawHealthPayload[D]>, string> } = {

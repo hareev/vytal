@@ -25,6 +25,8 @@ Vytal adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CLI commands and flags that talked to the hosted API: `login`, `logout`, `push`, `--push`, `--no-diagnose`, and `~/.vytal/config.json`
 - Dependencies no longer used: React, React Router, Recharts, Zustand, Vite, Hono, Drizzle, Neon, jose, bcryptjs, concurrently, ESLint and their types
 - Links to the hosted web app; the project home is now the GitHub repository and https://hareev.github.io/vytal/
+- The white paper citation (README, `CITATION.cff` preferred citation, site links); it described the earlier hosted CRM product
+- Planned Zoho CRM, SugarCRM, Pega, Freshsales and Pipedrive scanners from the README, site and issue template, and their unused platform ids in `core/types.ts`; evidence files naming them are now rejected
 
 ### Added
 

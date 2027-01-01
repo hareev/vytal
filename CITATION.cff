@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use Vytal in your work, please cite the white paper below."
+message: "If you use Vytal in your work, please cite it as below."
 type: software
 title: "Vytal"
 abstract: >-
@@ -20,16 +20,3 @@ keywords:
   - Salesforce
   - health scoring
   - process fit
-preferred-citation:
-  type: report
-  title: "Vytal: An Open-Source AI-Powered CRM Health Intelligence Platform"
-  authors:
-    - family-names: Vadivel
-      given-names: Hariprasad
-  doi: "10.5281/zenodo.20636033"
-  url: "https://doi.org/10.5281/zenodo.20636033"
-  publisher:
-    name: Zenodo
-  year: 2026
-  month: 6
-  version: "1.2"

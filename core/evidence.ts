@@ -12,7 +12,7 @@ import { reviveDiagnosis } from './ai/healthDiagnosis'
 import { scoreHealthPayload } from './scoring/engine'
 import type { AIDiagnosis, CRMPlatform, RawHealthPayload, ScanEvidence, ScoredHealthPayload } from './types'
 
-const PLATFORMS = ['dynamics365', 'salesforce', 'hubspot', 'zoho', 'sugarcrm', 'pega', 'freshsales', 'pipedrive', 'custom'] as const satisfies readonly CRMPlatform[]
+const PLATFORMS = ['dynamics365', 'salesforce', 'hubspot', 'custom'] as const satisfies readonly CRMPlatform[]
 
 const count = z.number().finite().min(0).nullable()
 const flag = z.boolean().nullable()

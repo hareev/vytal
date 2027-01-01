@@ -13,8 +13,6 @@ Vytal is a command-line health check. It runs a **read-only** scan of an applica
 - **Evidence first.** Every metric names its source query, with sample record IDs for findings.
 - **Extensible.** Each application is a scanner in `core/<app>/` that feeds a shared scoring engine and report. CRMs come first; the same structure takes other applications.
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20636033.svg)](https://doi.org/10.5281/zenodo.20636033)
-
 Website: https://hareev.github.io/vytal/
 
 - [Quick start](#quick-start)
@@ -74,7 +72,6 @@ Each scan prints a summary, writes `vytal-<platform>-<orgId>-<time>.json`, and w
 | Dynamics 365 / Dataverse | ✅ Scanner (`core/d365`) |
 | Salesforce | ✅ Scanner (`core/salesforce`) |
 | HubSpot | ✅ Scanner (`core/hubspot`) |
-| Zoho CRM, SugarCRM, Pega, Freshsales, Pipedrive | 📋 Planned |
 | Other business applications | 📋 Welcome: see [Add a new scanner](#add-a-new-scanner) |
 
 ## Six health dimensions
@@ -235,7 +232,7 @@ vytal/
 │   ├── report/             # HTML and JSON health report builders
 │   ├── types.ts            # RawHealthPayload, ScoredHealthPayload, issues
 │   ├── evidence.ts         # Validates and re-scores an evidence file for `vytal report`
-│   └── ai/                 # AI diagnosis (--diagnose) and the CRM app review (not wired in)
+│   └── ai/                 # AI diagnosis (--diagnose)
 ├── tests/                  # node:test suites; fixtures/ holds mock orgs
 ├── scripts/test-d365.ts    # Dynamics 365 connectivity check
 └── docs/index.html         # GitHub Pages site
@@ -272,11 +269,7 @@ Open an issue before starting anything large.
 
 ## Citing Vytal
 
-Use GitHub's **Cite this repository** button (from [CITATION.cff](CITATION.cff)), or cite the white paper:
-
-> Vadivel, H. (2026). *Vytal: An Open-Source AI-Powered CRM Health Intelligence Platform* (v1.2). Zenodo. https://doi.org/10.5281/zenodo.20636033
-
-The white paper describes the earlier version, which also included a hosted CRM; the health-check method it describes is what this repository keeps.
+Use GitHub's **Cite this repository** button, which reads [CITATION.cff](CITATION.cff).
 
 ## License
 

@@ -38,5 +38,4 @@ tasks/*
 
 # Docs — ignore markdown, only ship the GitHub Pages site
 docs/*.md
-!docs/WHITEPAPER_PARITY.md
 tasks/*
